@@ -28,7 +28,7 @@ public final class Atmosphere {
             new Ambient(Sound.BLOCK_CHAIN_STEP, 0.5f, 0.5f, 0.7f, 10),
             new Ambient(Sound.ENTITY_ZOMBIE_VILLAGER_AMBIENT, 0.45f, 0.5f, 0.7f, 16),
             new Ambient(Sound.BLOCK_IRON_DOOR_CLOSE, 0.4f, 0.5f, 0.7f, 18),
-            new Ambient(Sound.ENTITY_WOLF_HOWL, 0.25f, 0.6f, 0.8f, 24),
+            new Ambient(Sound.ENTITY_WITHER_AMBIENT, 0.12f, 0.5f, 0.6f, 24),
             new Ambient(Sound.BLOCK_FIRE_AMBIENT, 0.6f, 0.8f, 1.1f, 6));
 
     private final ZombiesPlugin plugin;
