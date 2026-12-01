@@ -286,7 +286,7 @@ public final class Horde {
             if (le instanceof Creeper c) c.setPowered(t.has("charged-explode"));
             if (t.has("invisible")) le.setInvisible(true);
             equip(le, t);
-            le.customNameVisible(true);
+            le.setCustomNameVisible(true);
             le.customName(name(t, hp, hp));
         });
         if (!(spawned instanceof LivingEntity le)) return null;
