@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "zombies:phantomleiche"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "zombies:phantomleiche"
+      }
+    ]
+  }
+}

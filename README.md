@@ -1,1 +1,97 @@
-# zombies-ct
+# Zombies – CrafterTeam
+
+Runden-Überleben im Team (1–4 Spieler) für **Paper 26.3**, im Stil der bekannten Zombies-Modi –
+aber mit **eigenen Gegnern, eigenen Namen, eigenen Waffen-Modellen und eigenen Gegner-Skins**.
+Gekoppelt an das [LobbySystem](https://github.com/conlog06/lobbysystem-claude) und das
+[BungeeSystem](https://github.com/conlog06/bungeesystem-crafterteam).
+
+## Schnellstart
+
+1. `Zombies-x.y.z.jar` in `plugins/` legen, Server starten.
+2. In einer leeren (Void-)Welt: `/zsetup generate stadt totenstadt` – baut eine spielfertige Demo-Map
+   (4 Räume, 4 Türen, 8 Fenster mit Spawn-Nischen, alle Shops, Stromschalter, Team-Maschine, Glückskiste).
+3. `/zsetup reload` → `/zombies join`.
+
+Zum Testen: `/zombies start` (Countdown verkürzen), `/zombies gold 10000`.
+
+## Spielablauf
+
+- Start mit **Kampfmesser** & **Pistole**. Gold gibt es pro Treffer (Kopfschuss ×1,5) und fürs Reparieren von Fenstern.
+- **Rechtsklick** schießt, **Linksklick** lädt nach. Ducken am Fenster repariert, Ducken neben Mitspielern am Boden belebt.
+- Türen öffnen Räume (und damit neue Fenster), der **Stromschalter** aktiviert Perks & die Ultimate-Maschine.
+- **Perks** (max. 3, gehen beim Tod verloren): Schnellbelebung, Schnellfeuer, Extrawaffe, Tempo, Frostmunition, Flammenmunition, Zähigkeit.
+- **Team-Maschine**: Munitionsnachschub, Volle Wiederbelebung, Drachenzorn.
+- **Power-Ups**: Sofort-Tod, Volle Munition, Doppeltes Gold, Zimmermann, Goldregen.
+- 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
+- Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
+
+## Themen & Gegner (`mobs.yml`)
+
+| Totenstadt | Blutvilla |
+|---|---|
+| Streuner, Grunzer, Räudiger Köter, Knallkopf, Muskelprotz, Glutläufer, Lavaklumpen, Flammenturm, Knochenschütze, Tiefseewächter, Schattenwandler | Moderleiche, Schleimling, Glibber, Kräuterhexe, Wolfsmensch, Dörrleiche, Knochenritter, Phantomleiche, Zischer, Gewitterzischer, Schattenjünger |
+| **Bosse:** Der Zünder · Höllenfürst · Die Nachtmahr | **Bosse:** Schleimkönig · Der Verdorrte · Der Namenlose |
+
+Alles in `plugins/Zombies/mobs.yml` anpassbar: Namen, Leben, Schaden, Tempo, Größe, Fähigkeiten und die Wellen je Runde.
+
+## Eigene Texturen
+
+Das Plugin bringt ein eigenes Ressourcenpaket mit (`src/main/resources/pack/ZombiesPack.zip`) und hostet es selbst
+(`resourcepack.self-host.public-host` + Port eintragen) – oder per `resourcepack.url`. Es wird **zusätzlich** zum
+Netzwerk-Pack geladen und ersetzt nichts.
+
+- **Waffen**: 13 eigene Modelle + grün-glänzende „Ultimativ“-Varianten (Item-Model-Komponente).
+- **Gegner-Skins**: Jeder menschenähnliche Gegner trägt unsichtbare Träger-Items mit eigenem *Equipment-Asset* –
+  dadurch bekommt jeder Typ einen kompletten eigenen Körper-Skin (Kopf, Körper, Arme, Beine). Wölfe bekommen einen eigenen Panzer-Skin.
+- Neu erzeugen: `python3 tools/generate_pack.py` (Pillow nötig). Eigene Skins: PNG unter
+  `resourcepack/assets/zombies/textures/entity/equipment/humanoid/<name>.png` (64×32, Rüstungs-Layout) ersetzen
+  und in `mobs.yml` per `texture: <name>` zuweisen.
+
+## Kopplung an LobbySystem & BungeeSystem
+
+`config.yml → lobbysystem.enabled: true` + dieselbe MySQL-Datenbank wie das LobbySystem:
+
+- **Lobby-Auswahl**: Jede Map/Partie erscheint als eigene Lobby (Tabelle `ls_game_lobbies`, Spiel `zombies`).
+  Im LobbySystem den Navigator-Eintrag auf Lobby-Auswahl stellen – in `plugins/LobbySystem/…` beim Zombies-Eintrag
+  `connect-best:Zombies` durch `lobbies:zombies:Zombies` ersetzen (so wie bei MissileWars).
+- **Direkt-Beitritt**: Wer in der Lobby eine Partie wählt, landet beim Join auf dem Zombies-Server direkt darin (`ls_game_joins`).
+- **Coins**: Belohnung am Ende (`rewards.*`) geht ins gemeinsame Lobby-Guthaben (`ls_players.coins`).
+- **Statistiken**: `ls_game_stats` (Siege, Kills, Tode, Partien, beste Runde als *Level*) → Bestenlisten & Profil im LobbySystem.
+- **Server-Status**: Heartbeat in `ls_servers` (Spieler, WAITING/INGAME) für Navigator & Freunde-Status.
+- **BungeeSystem** (Kanal `crafterteam:bungee`): echter Servername vom Proxy, Clantag in der Tab-Liste, Onlinezeit in `/zombies stats`.
+  Partys: Party-Mitglieder werden derselben Partie zugeteilt; Ban/Mute/Report/Freunde/Chat laufen über den Proxy.
+
+Spielmodus-Server: `server-mode.enabled: true` (Auto-Join) und `bungee.enabled: true` + `bungee.lobby-server`.
+
+## Eigene Maps einrichten
+
+```
+/zsetup create villa blutvilla      Map in der aktuellen Welt anlegen
+/zsetup setspawn                    Spawn
+/zsetup room flur Langer Flur       Räume (Startraum: start)
+/zsetup wand                        Auswahl-Stab (Links = Pos1, Rechts = Pos2)
+/zsetup door start flur 750         markierte Blöcke = Tür
+/zsetup window flur                 markierte Blöcke = Barrikade, DRAUSSEN stehen (= Spawn)
+/zsetup shop weapon schrotflinte 400   Shop auf den angeschauten Block
+/zsetup shop armor iron_upper 800
+/zsetup shop perk tempo 500
+/zsetup shop power | ultimate | team | lucky
+/zsetup info                        Übersicht & Prüfung
+/zsetup reload
+```
+
+Türen und Barrikaden werden beim Einrichten gespeichert und nach jeder Partie automatisch wiederhergestellt.
+
+## Befehle & Rechte
+
+| Befehl | Recht |
+|---|---|
+| `/zombies join [map]`, `leave`, `list`, `stats [spieler]` | – |
+| `/zombies start` | `zombies.start` |
+| `/zombies stop [map]`, `gold [n]`, `/zsetup …` | `zombies.admin` |
+| Schwierigkeit wählen ohne erster Spieler zu sein | `zombies.difficulty` |
+| Mehr Coins | `zombies.vip` |
+
+## Bauen
+
+`mvn package` → `target/Zombies-<version>.jar` (Java 21+, Paper-API 26.3). Jeder Push auf `main` erstellt automatisch ein Release.

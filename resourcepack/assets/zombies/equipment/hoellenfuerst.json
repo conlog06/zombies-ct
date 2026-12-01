@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "zombies:hoellenfuerst"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "zombies:hoellenfuerst"
+      }
+    ]
+  }
+}

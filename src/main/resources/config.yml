@@ -1,0 +1,119 @@
+# ════════════════════════════════════════════════════════════════
+#  Zombies – CrafterTeam
+# ════════════════════════════════════════════════════════════════
+
+# ── Netzwerk ─────────────────────────────────────────────────────
+# Spielmodus-Server: Spieler landen beim Joinen direkt in einer Partie
+server-mode:
+  enabled: false
+  # nach dem Ende: requeue (nächste Partie) oder lobby-server
+  after-game: lobby-server
+
+# BungeeCord/Velocity: „Verlassen“ & Partie-Ende schicken auf den Lobby-Server
+bungee:
+  enabled: false
+  lobby-server: Lobby-1
+
+# Ohne Bungee: hierhin geht es nach dem Verlassen ("welt:x,y,z,yaw,pitch"; leer = Spawn der Hauptwelt)
+fallback-location: ''
+
+# Kopplung an das LobbySystem (gleiche MySQL-Datenbank wie LobbySystem / MissileWars / BungeeSystem)
+#  - Partien erscheinen in der Lobby-Auswahl (Navigator-Eintrag: lobbies:zombies:Zombies)
+#  - Coins-Belohnung landet im gemeinsamen Lobby-Guthaben
+#  - Stats in Bestenlisten & Profil, Online-Status für Freunde, Partys spielen zusammen
+lobbysystem:
+  enabled: false
+  # Name dieses Servers in der Proxy-Config (wird vom BungeeSystem automatisch übernommen)
+  server-name: Zombies-1
+  server-name-from-proxy: true
+  mysql:
+    host: localhost
+    port: 3306
+    database: lobby
+    user: root
+    password: ''
+    properties: useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8
+
+# Coins am Ende einer Partie (nur mit lobbysystem.enabled)
+rewards:
+  coins-per-round: 5
+  coins-per-kill: 1        # pro 10 Kills
+  coins-win: 250
+  vip-multiplier: 1.5      # Permission zombies.vip
+  round-gold: 0            # Gold-Bonus pro geschaffter Runde (im Spiel)
+
+# ── Ressourcenpaket (Waffen-Modelle & Gegner-Skins) ──────────────
+# Wird ZUSÄTZLICH zum Netzwerk-Pack geschickt (eigene ID, ersetzt nichts).
+resourcepack:
+  enabled: true
+  required: false
+  # leer = Plugin hostet das mitgelieferte Pack selbst (Port muss offen sein)
+  url: ''
+  sha1: ''
+  overwrite-on-update: true
+  self-host:
+    public-host: ''        # öffentliche IP/Domain des Servers
+    port: 8164
+  prompt: '<#4ADE80>Zombies</#4ADE80> <gray>– eigene Waffen & Gegner-Skins. Bitte annehmen!'
+
+# ── Spiel ────────────────────────────────────────────────────────
+game:
+  countdown: 20
+  first-round-delay: 10
+  round-break: 10
+  end-delay: 10
+  endless: false           # nach der letzten Runde weiterspielen
+  start-gold: 0
+  world-time: 18000        # Nacht
+  max-alive: 24            # gleichzeitige Gegner (+4 je weiterem Spieler)
+  extra-mobs-per-player: 0.0   # 0.25 = +25 % Gegner je weiterem Spieler
+  spawn-interval: 12       # Ticks zwischen Spawns (sinkt mit den Runden)
+  spawn-range: 40          # Fenster in dieser Nähe zu Spielern werden bevorzugt
+  break-ticks: 25          # Zeit pro herausgerissener Planke
+  stuck-seconds: 45
+  repair-ticks: 15
+  repair-gold: 10
+  revive-ticks: 30         # 1,5 s
+  revive-ticks-fast: 10    # mit Schnellbelebung
+  bleed-out-seconds: 30
+  headshot-multiplier: 1.25
+  max-perks: 3             # 0 = unbegrenzt
+  perks-need-power: true
+  ultimate-needs-power: true
+  lucky-pool: [sturmgewehr, schrotflinte, praezisionsgewehr, raketenwerfer, flammenwerfer, blitzschleuder,
+               frostkanone, giftpfeilrohr, wasserwerfer, goldgraeber, schockfaust]
+
+prices:
+  ultimate: 1500
+  lucky: 1000
+  ammo-supply: 1000
+  full-revive: 2000
+  dragon: 3000
+  dragon-increase: 1000
+
+powerups:
+  chance: 0.03
+  max-per-round: 2
+  lifetime: 20
+  instakill-seconds: 10
+  doublegold-seconds: 30
+
+# Maps, die nicht gestartet werden sollen
+disabled-maps: []
+
+scoreboard:
+  footer: '<#4ADE80>crafterteam.de'
+
+tablist:
+  clantag: true
+
+motd:
+  enabled: true
+
+messages:
+  prefix: ''
+  start-tips:
+    - '<dark_gray>» <gray>Rechtsklick <white>schießt</white>, Linksklick <white>lädt nach</white>.'
+    - '<dark_gray>» <gray>Ducken am Fenster <white>repariert</white> die Barrikade (+Gold).'
+    - '<dark_gray>» <gray>Ducken neben Mitspielern am Boden <white>belebt</white> sie.'
+    - '<dark_gray>» <gray>Türen öffnen neue Räume – Strom aktiviert Perks & Maschinen.'

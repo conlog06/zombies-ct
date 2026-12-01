@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "zombies:moderleiche"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "zombies:moderleiche"
+      }
+    ]
+  }
+}

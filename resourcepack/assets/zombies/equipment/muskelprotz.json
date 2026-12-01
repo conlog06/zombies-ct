@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "zombies:muskelprotz"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "zombies:muskelprotz"
+      }
+    ]
+  }
+}

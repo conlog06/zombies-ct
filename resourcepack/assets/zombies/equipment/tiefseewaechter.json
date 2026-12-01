@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "zombies:tiefseewaechter"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "zombies:tiefseewaechter"
+      }
+    ]
+  }
+}

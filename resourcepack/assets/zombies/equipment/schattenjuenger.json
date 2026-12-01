@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "zombies:schattenjuenger"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "zombies:schattenjuenger"
+      }
+    ]
+  }
+}

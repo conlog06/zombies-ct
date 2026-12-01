@@ -1,0 +1,35 @@
+name: Zombies
+version: ${project.version}
+main: de.crafterteam.zombies.ZombiesPlugin
+api-version: '26.3'
+author: Constantin
+softdepend: [LuckPerms, LobbySystem, BungeeSystemAddon]
+# MySQL-Treiber lädt Paper beim ersten Start automatisch (nur für die LobbySystem-Kopplung nötig)
+libraries:
+  - com.mysql:mysql-connector-j:9.1.0
+description: Zombies für CrafterTeam – Wellen-Überleben im Team mit eigenen Waffen & Gegner-Skins
+commands:
+  zombies:
+    description: Zombies spielen
+    aliases: [z, zb]
+  zsetup:
+    description: Zombies-Maps einrichten
+    permission: zombies.admin
+permissions:
+  zombies.play:
+    default: true
+  zombies.start:
+    description: Countdown verkürzen (/zombies start)
+    default: op
+  zombies.difficulty:
+    description: Schwierigkeit wählen, auch wenn man nicht der erste Spieler ist
+    default: op
+  zombies.vip:
+    description: Mehr Coins am Ende einer Partie (rewards.vip-multiplier)
+    default: false
+  zombies.admin:
+    description: Maps einrichten, Partien stoppen
+    default: op
+    children:
+      zombies.start: true
+      zombies.difficulty: true

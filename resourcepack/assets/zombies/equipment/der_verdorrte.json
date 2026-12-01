@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "zombies:der_verdorrte"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "zombies:der_verdorrte"
+      }
+    ]
+  }
+}

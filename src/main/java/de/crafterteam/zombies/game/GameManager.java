@@ -1,0 +1,126 @@
+package de.crafterteam.zombies.game;
+
+import de.crafterteam.zombies.ZombiesPlugin;
+import de.crafterteam.zombies.content.Theme;
+import de.crafterteam.zombies.map.ZMap;
+import de.crafterteam.zombies.util.Msg;
+import org.bukkit.Bukkit;
+import org.bukkit.World;
+import org.bukkit.WorldCreator;
+import org.bukkit.entity.Player;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/** Eine Partie je spielbarer Map – mehrere Maps = mehrere parallele Partien. */
+public final class GameManager {
+
+    private final ZombiesPlugin plugin;
+    private final List<Game> games = new ArrayList<>();
+    private int nextId = 1;
+
+    public GameManager(ZombiesPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public void load() {
+        shutdown();
+        nextId = 1;
+        for (ZMap m : plugin.maps().all()) {
+            if (plugin.getConfig().getStringList("disabled-maps").contains(m.id)) continue;
+            if (m.bukkitWorld() == null && m.world != null && new File(Bukkit.getWorldContainer(), m.world).isDirectory()) {
+                plugin.getLogger().info("Lade Map-Welt " + m.world + " …");
+                World w = new WorldCreator(m.world).createWorld();
+                if (w != null) w.setAutoSave(false);
+            }
+            if (!m.playable()) {
+                plugin.getLogger().warning("Map '" + m.id + "' ist noch nicht spielbar: " + m.problems());
+                continue;
+            }
+            Theme t = plugin.content().theme(m.theme);
+            if (t == null) {
+                plugin.getLogger().warning("Map '" + m.id + "': unbekanntes Thema '" + m.theme + "'");
+                continue;
+            }
+            games.add(new Game(plugin, nextId++, m, t));
+        }
+        plugin.getLogger().info(games.size() + " Zombies-Partie(n) bereit.");
+    }
+
+    public void shutdown() {
+        for (Game g : games) g.shutdown();
+        games.clear();
+    }
+
+    public List<Game> all() {
+        return games;
+    }
+
+    public Game get(Player p) {
+        for (Game g : games) if (g.zp(p) != null) return g;
+        return null;
+    }
+
+    public Game byId(int id) {
+        for (Game g : games) if (g.id == id) return g;
+        return null;
+    }
+
+    public Game byMap(String map) {
+        for (Game g : games) if (g.map.id.equalsIgnoreCase(map)) return g;
+        return null;
+    }
+
+    public Game byWorld(World w) {
+        for (Game g : games) if (g.world() == w) return g;
+        return null;
+    }
+
+    /** Beste offene Partie: die vollste, die noch Platz hat. */
+    public boolean quickJoin(Player p) {
+        Game best = games.stream().filter(Game::joinable)
+                .max(Comparator.comparingInt(Game::playerCount)).orElse(null);
+        if (best == null) {
+            Msg.send(p, "<bad>Gerade ist keine Partie frei. <mut>Versuche es gleich noch einmal.");
+            return false;
+        }
+        return join(p, best);
+    }
+
+    public boolean join(Player p, Game g) {
+        Game cur = get(p);
+        if (cur == g) return true;
+        if (cur != null) cur.leave(p, false);
+        if (!g.joinable()) {
+            Msg.send(p, "<bad>Diese Partie läuft bereits oder ist voll.");
+            return false;
+        }
+        boolean ok = g.join(p);
+        if (ok) {
+            Msg.send(p, "<ok>Du bist <pri>" + Msg.esc(g.map.display) + " <mut>(" + g.theme.name + ")<ok> beigetreten.");
+            changed();
+        }
+        return ok;
+    }
+
+    /** Wunsch aus der Lobby (LobbySystem → Lobby-Auswahl). */
+    public void joinRequested(Player p, int lobbyId) {
+        Game g = byId(lobbyId);
+        if (g != null && g.joinable()) join(p, g);
+        else quickJoin(p);
+    }
+
+    public void leave(Player p) {
+        Game g = get(p);
+        if (g != null) {
+            g.leave(p, false);
+            changed();
+        }
+    }
+
+    public void changed() {
+        // Die Lobby-Brücke liest den Zustand regelmäßig selbst – hier nur ein Haken für spätere Erweiterungen.
+    }
+}

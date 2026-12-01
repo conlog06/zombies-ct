@@ -1,0 +1,698 @@
+package de.crafterteam.zombies.game;
+
+import de.crafterteam.zombies.ZombiesPlugin;
+import de.crafterteam.zombies.content.MobType;
+import de.crafterteam.zombies.content.Perk;
+import de.crafterteam.zombies.content.Theme;
+import de.crafterteam.zombies.map.ZMap;
+import de.crafterteam.zombies.util.Items;
+import de.crafterteam.zombies.util.Loc;
+import de.crafterteam.zombies.util.Msg;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.Ageable;
+import org.bukkit.entity.Creeper;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.PigZombie;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Slime;
+import org.bukkit.entity.SmallFireball;
+import org.bukkit.entity.Wolf;
+import org.bukkit.entity.Zombie;
+import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.Vector;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+/** Gegner einer Partie: Wellen spawnen, Barrikaden einreißen, Ziele wählen, Fähigkeiten & Bosse. */
+public final class Horde {
+
+    private static final Set<String> HUMANOID = Set.of("ZOMBIE", "HUSK", "DROWNED", "ZOMBIE_VILLAGER", "SKELETON", "STRAY",
+            "WITHER_SKELETON", "BOGGED", "ZOMBIFIED_PIGLIN", "PIGLIN", "PIGLIN_BRUTE");
+
+    /** Ein lebender Gegner. */
+    public static final class ZMob {
+        public final LivingEntity entity;
+        public final MobType type;
+        ZMap.Window window;
+        Location front, inside;
+        boolean entered, shield;
+        int breakProgress;
+        long spawned, lastNear;
+        final Map<String, Long> next = new HashMap<>();
+
+        ZMob(LivingEntity entity, MobType type) {
+            this.entity = entity;
+            this.type = type;
+        }
+    }
+
+    private record Trail(Location loc, long expires) {
+    }
+
+    private final ZombiesPlugin plugin;
+    private final Game game;
+    private final Map<UUID, ZMob> mobs = new HashMap<>();
+    private final Deque<String> queue = new ArrayDeque<>();
+    private final List<Trail> trails = new ArrayList<>();
+    private int total, round;
+    private long nextSpawn;
+
+    public Horde(ZombiesPlugin plugin, Game game) {
+        this.plugin = plugin;
+        this.game = game;
+    }
+
+    // ── Abfragen ─────────────────────────────────────────────────────
+
+    public int remaining() {
+        return queue.size() + mobs.size();
+    }
+
+    public int total() {
+        return total;
+    }
+
+    public ZMob get(Entity e) {
+        return e == null ? null : mobs.get(e.getUniqueId());
+    }
+
+    public MobType type(LivingEntity e) {
+        ZMob m = get(e);
+        return m == null ? null : m.type;
+    }
+
+    public LivingEntity boss() {
+        for (ZMob m : mobs.values()) if (m.type.boss && m.entity.isValid()) return m.entity;
+        return null;
+    }
+
+    public boolean attackingWindow(ZMap.Window w) {
+        for (ZMob m : mobs.values()) {
+            if (m.entered || m.window != w || m.front == null) continue;
+            if (m.entity.getLocation().distanceSquared(m.front) < 4.5) return true;
+        }
+        return false;
+    }
+
+    // ── Runden ───────────────────────────────────────────────────────
+
+    public void startRound(int round) {
+        this.round = round;
+        queue.clear();
+        List<String> normal = new ArrayList<>();
+        List<String> bosses = new ArrayList<>();
+        double countMult = 1.0 + plugin.getConfig().getDouble("game.extra-mobs-per-player", 0.0) * Math.max(0, game.playerCount() - 1);
+        for (Theme.Entry e : game.theme.wave(round, plugin.content().mobs())) {
+            MobType t = plugin.content().mob(e.mob());
+            if (t == null) {
+                plugin.getLogger().warning("Unbekannter Gegner in Runde " + round + ": " + e.mob());
+                continue;
+            }
+            int n = t.boss ? e.count() : (int) Math.ceil(e.count() * countMult);
+            for (int i = 0; i < n; i++) (t.boss ? bosses : normal).add(t.id);
+        }
+        Collections.shuffle(normal);
+        // Bosse erscheinen nach gut der Hälfte der Welle
+        int at = (int) (normal.size() * 0.55);
+        normal.addAll(Math.min(at, normal.size()), bosses);
+        queue.addAll(normal);
+        total = queue.size();
+        nextSpawn = Bukkit.getCurrentTick() + 40;
+        if (!bosses.isEmpty()) {
+            for (String b : bosses) {
+                MobType t = plugin.content().mob(b);
+                game.broadcast("<blood><b>⚠ Boss-Runde!</b> <txt>" + (t == null ? b : t.name) + " <mut>naht …");
+            }
+        }
+    }
+
+    public void tick(long now) {
+        World w = game.world();
+        if (w == null) return;
+        // ungültige (z. B. explodierte Creeper) austragen
+        Iterator<ZMob> it = mobs.values().iterator();
+        boolean removed = false;
+        while (it.hasNext()) {
+            ZMob m = it.next();
+            if (!m.entity.isValid() || m.entity.isDead()) {
+                it.remove();
+                removed = true;
+            }
+        }
+        spawnTick(now);
+        List<ZPlayer> alive = game.alivePlayers();
+        for (ZMob m : new ArrayList<>(mobs.values())) ai(m, alive, now);
+        tickTrails(now, alive);
+        if (removed) checkCleared();
+    }
+
+    private void spawnTick(long now) {
+        if (queue.isEmpty() || now < nextSpawn) return;
+        int maxAlive = plugin.getConfig().getInt("game.max-alive", 24) + 4 * Math.max(0, game.playerCount() - 1);
+        int per = 1 + round / 12;
+        for (int i = 0; i < per && !queue.isEmpty() && mobs.size() < maxAlive; i++) {
+            MobType t = plugin.content().mob(queue.peekFirst());
+            if (t == null) {
+                queue.pollFirst();
+                continue;
+            }
+            ZMap.Window win = pickWindow();
+            if (win == null) return;
+            queue.pollFirst();
+            if (t.boss || t.has("stationary")) spawnInside(t, win);
+            else spawnAt(t, win);
+        }
+        nextSpawn = now + Math.max(4, plugin.getConfig().getInt("game.spawn-interval", 12) - round / 5);
+    }
+
+    private ZMap.Window pickWindow() {
+        World w = game.world();
+        List<ZMap.Window> open = new ArrayList<>();
+        for (ZMap.Window win : game.map.windows.values()) if (game.roomOpen(win.room) && win.spawn != null) open.add(win);
+        if (open.isEmpty()) return null;
+        List<ZMap.Window> near = new ArrayList<>();
+        double range = plugin.getConfig().getDouble("game.spawn-range", 40);
+        for (ZMap.Window win : open) {
+            Location s = Loc.parse(w, win.spawn);
+            for (ZPlayer z : game.alivePlayers()) {
+                Player p = z.player();
+                if (p.getWorld() == w && p.getLocation().distanceSquared(s) < range * range) {
+                    near.add(win);
+                    break;
+                }
+            }
+        }
+        List<ZMap.Window> pool = near.isEmpty() ? open : near;
+        return pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
+    }
+
+    private void spawnAt(MobType t, ZMap.Window win) {
+        World w = game.world();
+        Location s = Loc.parse(w, win.spawn);
+        ZMob m = spawn(t, s.clone().add(game.randomOffset(0.4)));
+        if (m == null) return;
+        m.window = win;
+        Location c = win.center(w);
+        Vector dir = s.toVector().subtract(c.toVector()).setY(0);
+        if (dir.lengthSquared() < 0.01) dir = new Vector(1, 0, 0);
+        m.front = c.clone().add(dir.normalize().multiply(1.1));
+        m.front.setY(s.getY());
+        m.inside = Loc.parse(w, win.inside);
+        setFollow(m, 2);
+    }
+
+    private void spawnInside(MobType t, ZMap.Window win) {
+        World w = game.world();
+        Location in = Loc.parse(w, win.inside);
+        if (in == null) in = win.center(w);
+        ZMob m = spawn(t, in);
+        if (m == null) return;
+        m.entered = true;
+        if (t.boss) {
+            w.strikeLightningEffect(in);
+            w.playSound(in, Sound.ENTITY_ENDER_DRAGON_GROWL, 2f, 0.7f);
+        }
+    }
+
+    /** Zusätzlicher Gegner (Beschwörung, Teilung) – zählt zur Runde dazu. */
+    public ZMob summon(String typeId, Location at) {
+        MobType t = plugin.content().mob(typeId);
+        if (t == null) return null;
+        ZMob m = spawn(t, at);
+        if (m != null) {
+            m.entered = true;
+            total++;
+        }
+        return m;
+    }
+
+    private ZMob spawn(MobType t, Location at) {
+        Class<? extends Entity> cls = t.entity.getEntityClass();
+        if (cls == null || !LivingEntity.class.isAssignableFrom(cls)) return null;
+        double hp = t.health(round, game.difficulty().health);
+        double dmg = t.damage * game.difficulty().damage;
+        Entity spawned = at.getWorld().spawn(at, cls, false, e -> {
+            if (!(e instanceof LivingEntity le)) return;
+            game.tagEntity(le);
+            le.getPersistentDataContainer().set(plugin.mobKey(), PersistentDataType.STRING, t.id);
+            le.setPersistent(false);
+            le.setRemoveWhenFarAway(false);
+            le.setCanPickupItems(false);
+            attr(le, Attribute.MAX_HEALTH, hp);
+            le.setHealth(hp);
+            attr(le, Attribute.ATTACK_DAMAGE, dmg);
+            attr(le, Attribute.MOVEMENT_SPEED, t.has("stationary") ? 0 : t.speed);
+            if (t.has("stationary")) attr(le, Attribute.FLYING_SPEED, 0);
+            attr(le, Attribute.FOLLOW_RANGE, 64);
+            if (t.has("kb-immune") || t.boss) attr(le, Attribute.KNOCKBACK_RESISTANCE, 1);
+            if (t.scale != 1.0) attr(le, Attribute.SCALE, t.scale);
+            if (le instanceof Ageable a) {
+                if (t.baby) a.setBaby();
+                else a.setAdult();
+            }
+            if (le instanceof Zombie z) {
+                z.setShouldBurnInDay(false);
+                z.setCanBreakDoors(false);
+            }
+            if (le instanceof org.bukkit.entity.AbstractSkeleton sk) sk.setShouldBurnInDay(false);
+            if (le instanceof PigZombie pz) pz.setAngry(true);
+            if (le instanceof Wolf wolf) wolf.setAngry(true);
+            if (le instanceof Slime sl) sl.setSize(Math.max(1, t.size));
+            if (le instanceof Creeper c) c.setPowered(t.has("charged-explode"));
+            if (t.has("invisible")) le.setInvisible(true);
+            equip(le, t);
+            le.customNameVisible(true);
+            le.customName(name(t, hp, hp));
+        });
+        if (!(spawned instanceof LivingEntity le)) return null;
+        ZMob m = new ZMob(le, t);
+        m.spawned = m.lastNear = Bukkit.getCurrentTick();
+        m.shield = t.has("pumpkin-shield");
+        mobs.put(le.getUniqueId(), m);
+        return m;
+    }
+
+    private void equip(LivingEntity le, MobType t) {
+        EntityEquipment eq = le.getEquipment();
+        if (eq == null) return;
+        eq.clear();
+        String tex = t.texture;
+        if (!tex.isEmpty()) {
+            if (HUMANOID.contains(t.entity.name())) {
+                eq.setHelmet(t.has("pumpkin-shield") ? new ItemStack(Material.CARVED_PUMPKIN) : Items.skin(tex, EquipmentSlot.HEAD));
+                if (!t.headOnly) {
+                    eq.setChestplate(Items.skin(tex, EquipmentSlot.CHEST));
+                    eq.setLeggings(Items.skin(tex, EquipmentSlot.LEGS));
+                    eq.setBoots(Items.skin(tex, EquipmentSlot.FEET));
+                }
+            } else if (le instanceof Wolf) {
+                eq.setItem(EquipmentSlot.BODY, Items.skin(tex, EquipmentSlot.BODY));
+            }
+        }
+        if (t.weapon != Material.AIR) eq.setItemInMainHand(new ItemStack(t.weapon));
+        eq.setHelmetDropChance(0f);
+        eq.setChestplateDropChance(0f);
+        eq.setLeggingsDropChance(0f);
+        eq.setBootsDropChance(0f);
+        eq.setItemInMainHandDropChance(0f);
+    }
+
+    private static void attr(LivingEntity le, Attribute a, double v) {
+        AttributeInstance i = le.getAttribute(a);
+        if (i != null) i.setBaseValue(v);
+    }
+
+    private static void setFollow(ZMob m, double range) {
+        attr(m.entity, Attribute.FOLLOW_RANGE, range);
+    }
+
+    public net.kyori.adventure.text.Component name(MobType t, double hp, double max) {
+        String col = t.boss ? "<acc><b>" : "<blood>";
+        double f = max <= 0 ? 0 : hp / max;
+        String hc = f > 0.6 ? "<ok>" : f > 0.3 ? "<acc>" : "<bad>";
+        return Msg.mm(col + t.name + (t.boss ? "</b>" : "") + " " + hc + (int) Math.ceil(hp) + "<dim>❤");
+    }
+
+    public void updateName(ZMob m) {
+        AttributeInstance a = m.entity.getAttribute(Attribute.MAX_HEALTH);
+        m.entity.customName(name(m.type, Math.max(0, m.entity.getHealth()), a == null ? 20 : a.getValue()));
+    }
+
+    // ── KI ───────────────────────────────────────────────────────────
+
+    private void ai(ZMob m, List<ZPlayer> alive, long now) {
+        LivingEntity e = m.entity;
+        if (!(e instanceof Mob mob)) return;
+        if (!m.entered) {
+            int stage = m.window == null ? 0 : game.windowStage(m.window);
+            if (stage > 0 && m.front != null) {
+                if (e.getLocation().distanceSquared(m.front) < 3.2) {
+                    m.breakProgress += 5;
+                    int need = (int) (plugin.getConfig().getInt("game.break-ticks", 25) * (m.type.has("fast-break") ? 0.4 : 1.0));
+                    if (m.breakProgress >= need) {
+                        m.breakProgress = 0;
+                        game.breakWindow(m.window);
+                    }
+                    mob.lookAt(m.front);
+                } else mob.getPathfinder().moveTo(m.front, 1.0);
+            } else if (m.inside != null) {
+                mob.getPathfinder().moveTo(m.inside, 1.2);
+                if (e.getLocation().distanceSquared(m.inside) < 2.5) enter(m);
+            } else enter(m);
+            if (now - m.spawned > 20L * plugin.getConfig().getInt("game.stuck-seconds", 45) && m.inside != null) {
+                e.teleport(m.inside);
+                enter(m);
+            }
+            return;
+        }
+        // drinnen: nächsten lebenden Spieler jagen
+        ZPlayer target = nearest(e.getLocation(), alive);
+        if (target != null) {
+            Player tp = target.player();
+            if (mob.getTarget() == null || !(mob.getTarget() instanceof Player cur) || !isAlive(cur)) mob.setTarget(tp);
+            if (e.getLocation().distanceSquared(tp.getLocation()) < 50 * 50) m.lastNear = now;
+        } else mob.setTarget(null);
+        if (now - m.lastNear > 20L * 25) {
+            // zu weit weg → an ein Fenster in Spielernähe zurücksetzen
+            ZMap.Window win = pickWindow();
+            if (win != null && win.inside != null) e.teleport(Loc.parse(game.world(), win.inside));
+            m.lastNear = now;
+        }
+        abilities(m, mob, alive, now);
+    }
+
+    private void enter(ZMob m) {
+        m.entered = true;
+        setFollow(m, 64);
+    }
+
+    private boolean isAlive(Player p) {
+        ZPlayer z = game.zp(p);
+        return z != null && z.alive();
+    }
+
+    private ZPlayer nearest(Location l, List<ZPlayer> alive) {
+        ZPlayer best = null;
+        double bd = Double.MAX_VALUE;
+        for (ZPlayer z : alive) {
+            Player p = z.player();
+            if (p.getWorld() != l.getWorld()) continue;
+            double d = p.getLocation().distanceSquared(l);
+            if (d < bd) {
+                bd = d;
+                best = z;
+            }
+        }
+        return best;
+    }
+
+    public void retarget() {
+        for (ZMob m : mobs.values()) {
+            if (m.entity instanceof Mob mob && mob.getTarget() instanceof Player p && !isAlive(p)) mob.setTarget(null);
+        }
+    }
+
+    public void roomOpened(String room) {
+        // nichts zu tun – neue Fenster werden ab jetzt automatisch genutzt
+    }
+
+    public void powerOn() {
+        for (ZMob m : mobs.values()) m.next.clear();
+    }
+
+    // ── Fähigkeiten ──────────────────────────────────────────────────
+
+    private boolean ready(ZMob m, String key, double intervalTicks, long now) {
+        Long n = m.next.get(key);
+        if (n == null) {
+            m.next.put(key, now + (long) (intervalTicks * (0.5 + Math.random() * 0.5)));
+            return false;
+        }
+        if (now < n) return false;
+        m.next.put(key, now + (long) intervalTicks);
+        return true;
+    }
+
+    private void abilities(ZMob m, Mob mob, List<ZPlayer> alive, long now) {
+        LivingEntity e = m.entity;
+        World w = e.getWorld();
+        for (MobType.Ability a : m.type.abilities) {
+            switch (a.type()) {
+                case "laser" -> {
+                    if (!ready(m, a.type(), a.num(0, 60), now)) break;
+                    if (mob.getTarget() instanceof Player p && isAlive(p) && e.hasLineOfSight(p) && p.getLocation().distance(e.getLocation()) < 18)
+                        laser(e, p, a.num(1, 4));
+                }
+                case "laser-all" -> {
+                    if (!ready(m, a.type(), a.num(0, 80), now)) break;
+                    for (ZPlayer z : alive) {
+                        Player p = z.player();
+                        if (p.getLocation().distance(e.getLocation()) < 22 && e.hasLineOfSight(p)) laser(e, p, a.num(1, 6));
+                    }
+                }
+                case "teleport" -> {
+                    if (!ready(m, a.type(), a.num(0, 100), now)) break;
+                    ZPlayer z = alive.isEmpty() ? null : alive.get(ThreadLocalRandom.current().nextInt(alive.size()));
+                    if (z == null) break;
+                    Location to = safeNear(z.player().getLocation(), 4);
+                    if (to == null) break;
+                    w.spawnParticle(Particle.PORTAL, e.getLocation().add(0, 1, 0), 40, 0.3, 0.8, 0.3);
+                    e.teleport(to);
+                    w.spawnParticle(Particle.PORTAL, to.clone().add(0, 1, 0), 40, 0.3, 0.8, 0.3);
+                    w.playSound(to, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 0.8f);
+                }
+                case "summon" -> {
+                    if (!ready(m, a.type(), a.num(0, 160), now)) break;
+                    int n = (int) a.num(2, 2);
+                    for (int i = 0; i < n; i++) summon(a.str(1, "streuner"), safeNear(e.getLocation(), 2) == null ? e.getLocation() : safeNear(e.getLocation(), 2));
+                    w.playSound(e.getLocation(), Sound.ENTITY_EVOKER_PREPARE_SUMMON, 1f, 0.8f);
+                }
+                case "fireball" -> {
+                    if (!ready(m, a.type(), a.num(0, 60), now)) break;
+                    if (mob.getTarget() instanceof Player p && isAlive(p)) {
+                        Vector dir = p.getEyeLocation().toVector().subtract(e.getEyeLocation().toVector()).normalize();
+                        SmallFireball fb = e.launchProjectile(SmallFireball.class, dir.multiply(0.8));
+                        fb.setIsIncendiary(false);
+                        game.tagEntity(fb);
+                    }
+                }
+                case "pulse-explode" -> {
+                    if (!ready(m, a.type(), a.num(0, 50), now)) break;
+                    w.spawnParticle(Particle.EXPLOSION, e.getLocation().add(0, 1, 0), 3, 0.6, 0.6, 0.6);
+                    w.playSound(e.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1f, 1.1f);
+                    hurtAround(e, e.getLocation(), 4.5, a.num(1, 5));
+                    String child = a.str(2, "");
+                    if (!child.isEmpty()) for (int i = 0; i < 2; i++) summon(child, e.getLocation());
+                }
+                case "lightning" -> {
+                    if (!ready(m, a.type(), a.num(0, 140), now)) break;
+                    for (ZPlayer z : alive) {
+                        Player p = z.player();
+                        if (p.getLocation().distance(e.getLocation()) < 14) {
+                            w.strikeLightningEffect(p.getLocation());
+                            p.damage(a.num(1, 5) * game.difficulty().damage, e);
+                        }
+                    }
+                }
+                case "earthquake" -> {
+                    if (!ready(m, a.type(), a.num(0, 100), now)) break;
+                    w.playSound(e.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 1.2f, 0.6f);
+                    w.spawnParticle(Particle.BLOCK, e.getLocation(), 80, 4, 0.2, 4, Material.DIRT.createBlockData());
+                    for (ZPlayer z : alive) {
+                        Player p = z.player();
+                        if (p.getLocation().distance(e.getLocation()) < 9) {
+                            p.setVelocity(p.getVelocity().add(new Vector(0, 0.9, 0)));
+                            p.damage(3 * game.difficulty().damage, e);
+                        }
+                    }
+                }
+                case "fire-trail" -> {
+                    if (e.getVelocity().lengthSquared() > 0.001 || ThreadLocalRandom.current().nextBoolean())
+                        trails.add(new Trail(e.getLocation(), now + 60));
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
+    private void laser(LivingEntity from, Player to, double dmg) {
+        Location a = from.getEyeLocation();
+        Vector d = to.getEyeLocation().toVector().subtract(a.toVector());
+        double len = d.length();
+        d.normalize();
+        Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(80, 255, 230), 1.1f);
+        for (double i = 0; i < len; i += 0.4) from.getWorld().spawnParticle(Particle.DUST, a.clone().add(d.clone().multiply(i)), 1, 0, 0, 0, dust);
+        from.getWorld().playSound(a, Sound.ENTITY_GUARDIAN_ATTACK, 0.8f, 1.4f);
+        to.damage(dmg * game.difficulty().damage, from);
+    }
+
+    private void hurtAround(LivingEntity source, Location l, double r, double dmg) {
+        for (ZPlayer z : game.alivePlayers()) {
+            Player p = z.player();
+            if (p.getWorld() == l.getWorld() && p.getLocation().distance(l) < r) p.damage(dmg * game.difficulty().damage, source);
+        }
+    }
+
+    private Location safeNear(Location around, double r) {
+        for (int i = 0; i < 10; i++) {
+            Location l = around.clone().add(game.randomOffset(r));
+            if (l.getBlock().isPassable() && l.clone().add(0, 1, 0).getBlock().isPassable() && !l.clone().add(0, -1, 0).getBlock().isPassable())
+                return l;
+        }
+        return null;
+    }
+
+    private void tickTrails(long now, List<ZPlayer> alive) {
+        Iterator<Trail> it = trails.iterator();
+        while (it.hasNext()) {
+            Trail t = it.next();
+            if (now >= t.expires) {
+                it.remove();
+                continue;
+            }
+            t.loc.getWorld().spawnParticle(Particle.FLAME, t.loc.clone().add(0, 0.15, 0), 3, 0.25, 0.05, 0.25, 0.01);
+            for (ZPlayer z : alive) {
+                Player p = z.player();
+                if (p.getWorld() == t.loc.getWorld() && p.getLocation().distanceSquared(t.loc) < 0.9) p.setFireTicks(Math.max(p.getFireTicks(), 60));
+            }
+        }
+        if (trails.size() > 300) trails.subList(0, trails.size() - 300).clear();
+    }
+
+    // ── Treffer & Tod ────────────────────────────────────────────────
+
+    /**
+     * Schaden durch einen Spieler. @return verdientes Gold (0 = kein Treffer)
+     */
+    public int hit(ZPlayer z, Player p, LivingEntity e, double dmg, boolean headshot, WeaponSlot ws, int goldBase) {
+        ZMob m = get(e);
+        if (m == null || e.isDead()) return 0;
+        if (m.shield && headshot) {
+            m.shield = false;
+            EntityEquipment eq = e.getEquipment();
+            if (eq != null) eq.setHelmet(m.type.texture.isEmpty() ? null : Items.skin(m.type.texture, EquipmentSlot.HEAD));
+            e.getWorld().playSound(e.getLocation(), Sound.BLOCK_WOOD_BREAK, 1f, 0.8f);
+            e.getWorld().spawnParticle(Particle.BLOCK, e.getEyeLocation(), 15, 0.2, 0.2, 0.2, Material.CARVED_PUMPKIN.createBlockData());
+            return 1;
+        }
+        if (ws != null && ws.weapon.special() == de.crafterteam.zombies.content.Weapon.Special.SOAK && m.type.has("fire"))
+            dmg *= ws.level > 0 ? 4 : 3;
+        if (headshot) dmg *= plugin.getConfig().getDouble("game.headshot-multiplier", 1.25);
+        if (game.instaKill() && !m.type.boss) dmg = e.getHealth() + 100;
+        if (z.perks.contains(Perk.FLAMMENMUNITION) && !m.type.fireImmune()) e.setFireTicks(Math.max(e.getFireTicks(), 60));
+        if (z.perks.contains(Perk.FROSTMUNITION)) e.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 1, false, false));
+        if (m.type.has("speed-when-hit")) e.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 1, false, false));
+        if (m.type.has("charged-explode") && e instanceof Creeper c && !game.instaKill()) {
+            c.explode();
+            return 0;
+        }
+        e.setNoDamageTicks(0);
+        plugin.combat().gunDamage(true);
+        try {
+            e.damage(dmg, p);
+        } finally {
+            plugin.combat().gunDamage(false);
+        }
+        e.setNoDamageTicks(0);
+        if (!e.isDead()) updateName(m);
+        if (!m.entered && e.isDead()) m.entered = true;
+        double gold = goldBase * (headshot ? 1.5 : 1.0) * game.goldMultiplier();
+        if (ws != null && ws.weapon.special() == de.crafterteam.zombies.content.Weapon.Special.GOLD) gold *= 1.0 + 0.25 * (ws.level + 1);
+        int g = (int) Math.round(gold);
+        z.addGold(g);
+        if (headshot) z.headshots++;
+        return Math.max(1, g);
+    }
+
+    /** Vom Listener bei EntityDeathEvent. @return true wenn es ein Gegner dieser Partie war */
+    public boolean died(LivingEntity e, Player killer) {
+        ZMob m = mobs.remove(e.getUniqueId());
+        if (m == null) return false;
+        Location l = e.getLocation();
+        World w = l.getWorld();
+        if (killer != null) {
+            ZPlayer z = game.zp(killer);
+            if (z != null) z.kills++;
+        }
+        MobType.Ability a;
+        if ((a = m.type.ability("explode-on-death")) != null) {
+            w.spawnParticle(Particle.EXPLOSION, l.clone().add(0, 0.6, 0), 2);
+            w.playSound(l, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 1.3f);
+            hurtAround(e, l, a.num(0, 3.5), a.num(1, 3));
+        }
+        if ((a = m.type.ability("split")) != null) {
+            for (int i = 0; i < (int) a.num(0, 3); i++) summon(a.str(1, "lavafunke"), l.clone().add(game.randomOffset(0.6)));
+        }
+        if ((a = m.type.ability("spawn-on-death")) != null) summon(a.str(0, "endermilbe"), l);
+        if (m.type.boss) {
+            game.broadcast("<acc><b>" + m.type.name + "</b> <ok>wurde besiegt!" + (killer != null ? " <mut>(" + Msg.esc(killer.getName()) + ")" : ""));
+            game.playSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f);
+        } else game.maybeDrop(l);
+        checkCleared();
+        return true;
+    }
+
+    /** Gegner trifft Spieler (Nahkampf) – Berührungs-Fähigkeiten. */
+    public void hitPlayer(LivingEntity mob, Player p) {
+        ZMob m = get(mob);
+        if (m == null) return;
+        MobType.Ability a;
+        if (m.type.has("fire-touch")) p.setFireTicks(Math.max(p.getFireTicks(), 80));
+        if (m.type.has("wither-touch")) p.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 60, 1));
+        if (m.type.has("poison-touch")) p.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 60, 0));
+        if ((a = m.type.ability("knockback-touch")) != null) {
+            Vector v = p.getLocation().toVector().subtract(mob.getLocation().toVector()).setY(0);
+            if (v.lengthSquared() > 0.01) p.setVelocity(v.normalize().multiply(a.num(0, 1.2)).setY(0.35));
+        }
+    }
+
+    /** Pfeil eines Gegners trifft Spieler. */
+    public void arrowHit(LivingEntity shooter, Player p) {
+        ZMob m = get(shooter);
+        if (m == null) return;
+        MobType.Ability a = m.type.ability("arrow-summon");
+        if (a != null && ThreadLocalRandom.current().nextDouble() < a.num(1, 0.5)) summon(a.str(0, "silberfisch"), p.getLocation());
+    }
+
+    public void dragonBlast(Location center, double r) {
+        for (ZMob m : new ArrayList<>(mobs.values())) {
+            LivingEntity e = m.entity;
+            if (e.getWorld() != center.getWorld() || e.getLocation().distance(center) > r) continue;
+            if (m.type.boss) {
+                AttributeInstance a = e.getAttribute(Attribute.MAX_HEALTH);
+                e.damage(a == null ? 50 : a.getValue() * 0.15);
+                updateName(m);
+            } else {
+                e.getWorld().spawnParticle(Particle.FLAME, e.getLocation().add(0, 1, 0), 15, 0.3, 0.5, 0.3, 0.02);
+                e.setHealth(0);
+            }
+        }
+    }
+
+    private void checkCleared() {
+        if (queue.isEmpty() && mobs.isEmpty() && total > 0) {
+            total = 0;
+            game.roundCleared();
+        }
+    }
+
+    public void clear() {
+        for (ZMob m : mobs.values()) m.entity.remove();
+        mobs.clear();
+        queue.clear();
+        trails.clear();
+        total = 0;
+        // Reste (z. B. nach Absturz) in der Map-Welt entfernen
+        World w = game.world();
+        if (w != null) for (LivingEntity le : w.getLivingEntities()) {
+            Integer gid = le.getPersistentDataContainer().get(plugin.gameKey(), PersistentDataType.INTEGER);
+            if (gid != null && gid == game.id && !(le instanceof Player)) le.remove();
+        }
+    }
+}

@@ -1,0 +1,364 @@
+# ════════════════════════════════════════════════════════════════
+#  Gegner & Themen
+# ════════════════════════════════════════════════════════════════
+# texture  = Skin aus dem Zombies-Pack (assets/zombies/equipment/<texture>.json) – für menschenähnliche
+#            Gegner (ZOMBIE, HUSK, DROWNED, SKELETON, WITHER_SKELETON, ZOMBIFIED_PIGLIN …) und Wölfe.
+# health   = Leben in Runde 1, health-per-round = Zuwachs je Runde
+# damage   = Nahkampfschaden, speed = Bewegung (Zombie normal 0.23)
+# abilities:
+#   fire-immune, kb-immune, invisible, stationary, fast-break, speed-when-hit, pumpkin-shield, fire,
+#   fire-touch, wither-touch, poison-touch, knockback-touch:<stärke>, charged-explode,
+#   explode-on-death:<radius>:<schaden>, split:<anzahl>:<gegner>, spawn-on-death:<gegner>,
+#   arrow-summon:<gegner>:<chance>, laser:<ticks>:<schaden>, laser-all:<ticks>:<schaden>,
+#   teleport:<ticks>, summon:<ticks>:<gegner>:<anzahl>, fireball:<ticks>, fire-trail,
+#   pulse-explode:<ticks>:<schaden>:<gegner>, lightning:<ticks>:<schaden>, earthquake:<ticks>
+
+mobs:
+  # ── Totenstadt ────────────────────────────────────────────────
+  streuner:
+    name: Streuner
+    entity: ZOMBIE
+    texture: streuner
+    health: 20
+    health-per-round: 1.5
+    damage: 3
+    speed: 0.23
+  grunzer:
+    name: Grunzer
+    entity: ZOMBIFIED_PIGLIN
+    texture: grunzer
+    health: 22
+    health-per-round: 1.5
+    damage: 4
+    speed: 0.25
+    weapon: GOLDEN_SWORD
+    abilities: [fire-immune]
+  koeter:
+    name: Räudiger Köter
+    entity: WOLF
+    texture: koeter
+    health: 14
+    health-per-round: 1
+    damage: 3
+    speed: 0.38
+    abilities: [fast-break]
+  knallkopf:
+    name: Knallkopf
+    entity: ZOMBIE
+    texture: knallkopf
+    baby: true
+    health: 12
+    health-per-round: 1
+    damage: 2
+    speed: 0.28
+    abilities: ['explode-on-death:3.5:4']
+  muskelprotz:
+    name: Muskelprotz
+    entity: ZOMBIE
+    texture: muskelprotz
+    health: 40
+    health-per-round: 2
+    damage: 6
+    speed: 0.27
+    scale: 1.15
+  glutlaeufer:
+    name: Glutläufer
+    entity: HUSK
+    texture: glutlaeufer
+    health: 30
+    health-per-round: 2
+    damage: 5
+    speed: 0.25
+    abilities: [fire, fire-immune, fire-touch]
+  lavaklumpen:
+    name: Lavaklumpen
+    entity: ZOMBIE
+    texture: lavaklumpen
+    health: 30
+    health-per-round: 2
+    damage: 5
+    speed: 0.24
+    abilities: [fire, fire-immune, 'split:3:lavafunke']
+  lavafunke:
+    name: Lavafunke
+    entity: MAGMA_CUBE
+    size: 1
+    health: 6
+    damage: 2
+    speed: 0.3
+    abilities: [fire, fire-immune]
+  flammenturm:
+    name: Flammenturm
+    entity: BLAZE
+    health: 80
+    health-per-round: 3
+    damage: 4
+    abilities: [fire, fire-immune, stationary]
+  knochenschuetze:
+    name: Knochenschütze
+    entity: SKELETON
+    texture: knochenschuetze
+    weapon: BOW
+    health: 30
+    health-per-round: 2
+    damage: 4
+    speed: 0.25
+    abilities: ['arrow-summon:silberfisch:0.5']
+  silberfisch:
+    name: Silberfisch
+    entity: SILVERFISH
+    health: 6
+    damage: 2
+    speed: 0.3
+  tiefseewaechter:
+    name: Tiefseewächter
+    entity: DROWNED
+    texture: tiefseewaechter
+    health: 45
+    health-per-round: 2
+    damage: 5
+    speed: 0.24
+    abilities: ['laser:60:4']
+  schattenwandler:
+    name: Schattenwandler
+    entity: ZOMBIE
+    texture: schattenwandler
+    health: 55
+    health-per-round: 3
+    damage: 7
+    speed: 0.29
+    abilities: [kb-immune, speed-when-hit, 'spawn-on-death:endermilbe']
+  endermilbe:
+    name: Endermilbe
+    entity: ENDERMITE
+    health: 8
+    damage: 3
+    speed: 0.35
+  # Bosse
+  zuender:
+    name: Der Zünder
+    entity: ZOMBIE
+    texture: zuender
+    boss: true
+    health: 450
+    damage: 6
+    speed: 0.22
+    scale: 1.4
+    abilities: ['pulse-explode:50:5:knallkopf']
+  hoellenfuerst:
+    name: Höllenfürst
+    entity: HUSK
+    texture: hoellenfuerst
+    boss: true
+    health: 1000
+    damage: 8
+    speed: 0.24
+    scale: 1.5
+    abilities: [fire, fire-immune, fire-touch, fire-trail, 'fireball:60']
+  nachtmahr:
+    name: Die Nachtmahr
+    entity: ZOMBIE
+    texture: nachtmahr
+    boss: true
+    health: 2000
+    damage: 10
+    speed: 0.25
+    scale: 1.5
+    abilities: ['laser-all:80:6', 'summon:240:schattenwandler:2']
+
+  # ── Blutvilla ─────────────────────────────────────────────────
+  moderleiche:
+    name: Moderleiche
+    entity: ZOMBIE
+    texture: moderleiche
+    health: 20
+    health-per-round: 1.5
+    damage: 3
+    speed: 0.23
+  schleimling:
+    name: Schleimling
+    entity: ZOMBIE
+    texture: schleimling
+    health: 26
+    health-per-round: 1.5
+    damage: 3
+    speed: 0.23
+    abilities: ['knockback-touch:1.2']
+  glibber:
+    name: Glibber
+    entity: SLIME
+    size: 2
+    health: 8
+    damage: 1
+    speed: 0.3
+  kraeuterhexe:
+    name: Kräuterhexe
+    entity: WITCH
+    health: 30
+    health-per-round: 1.5
+    damage: 2
+    speed: 0.25
+  wolfsmensch:
+    name: Wolfsmensch
+    entity: ZOMBIE
+    texture: wolfsmensch
+    health: 50
+    health-per-round: 2
+    damage: 6
+    speed: 0.3
+  doerrleiche:
+    name: Dörrleiche
+    entity: ZOMBIE
+    texture: doerrleiche
+    health: 22
+    health-per-round: 2
+    damage: 7
+    speed: 0.24
+    abilities: [wither-touch]
+  knochenritter:
+    name: Knochenritter
+    entity: WITHER_SKELETON
+    texture: knochenritter
+    weapon: STONE_SWORD
+    health: 40
+    health-per-round: 2
+    damage: 6
+    speed: 0.26
+    abilities: [pumpkin-shield, fire-immune]
+  phantomleiche:
+    name: Phantomleiche
+    entity: ZOMBIE
+    texture: phantomleiche
+    head-only: true
+    health: 40
+    health-per-round: 2.5
+    damage: 7
+    speed: 0.26
+    abilities: [invisible]
+  zischer:
+    name: Zischer
+    entity: CREEPER
+    health: 25
+    health-per-round: 1
+    damage: 0
+    speed: 0.27
+  gewitterzischer:
+    name: Gewitterzischer
+    entity: CREEPER
+    health: 30
+    health-per-round: 1
+    damage: 0
+    speed: 0.27
+    abilities: [charged-explode]
+  schattenjuenger:
+    name: Schattenjünger
+    entity: ZOMBIE
+    texture: schattenjuenger
+    health: 60
+    health-per-round: 3
+    damage: 7
+    speed: 0.28
+    abilities: ['teleport:140']
+  # Bosse
+  schleimkoenig:
+    name: Schleimkönig
+    entity: SLIME
+    size: 6
+    boss: true
+    health: 500
+    damage: 6
+    speed: 0.3
+    abilities: ['summon:80:glibber:2']
+  der_verdorrte:
+    name: Der Verdorrte
+    entity: WITHER_SKELETON
+    texture: der_verdorrte
+    weapon: NETHERITE_SWORD
+    boss: true
+    health: 1100
+    damage: 9
+    speed: 0.26
+    scale: 1.2
+    abilities: [fire-immune, fire-touch, 'earthquake:100', 'lightning:140:5']
+  der_namenlose:
+    name: Der Namenlose
+    entity: ZOMBIE
+    texture: der_namenlose
+    boss: true
+    health: 1900
+    damage: 10
+    speed: 0.33
+    scale: 1.15
+    abilities: ['teleport:120', 'summon:180:schattenjuenger:2', 'lightning:200:6']
+
+themes:
+  totenstadt:
+    name: Totenstadt
+    description: Gestrandet zwischen Hochhäusern – kämpf dich durch die verlassene Stadt!
+    max-rounds: 30
+    rounds:
+      1: 'streuner:8'
+      2: 'streuner:10'
+      3: 'streuner:8,grunzer:4'
+      4: 'streuner:10,koeter:4'
+      5: 'streuner:12,knallkopf:6'
+      6: 'streuner:10,grunzer:4,koeter:4'
+      7: 'streuner:8,grunzer:4,muskelprotz:4'
+      8: 'streuner:12,muskelprotz:4,koeter:4'
+      9: 'streuner:20,koeter:6'
+      10: 'streuner:14,knallkopf:6,grunzer:5,zuender:1'
+      11: 'streuner:18,glutlaeufer:8'
+      12: 'streuner:16,muskelprotz:6,lavaklumpen:8'
+      13: 'streuner:18,grunzer:6,muskelprotz:8'
+      14: 'streuner:17,glutlaeufer:10,lavaklumpen:8'
+      15: 'streuner:20,glutlaeufer:6,flammenturm:4,knallkopf:8'
+      16: 'streuner:20,glutlaeufer:9,grunzer:8'
+      17: 'streuner:18,glutlaeufer:8,muskelprotz:8,koeter:7'
+      18: 'streuner:20,lavaklumpen:10,flammenturm:7'
+      19: 'streuner:20,glutlaeufer:8,lavaklumpen:8,grunzer:6'
+      20: 'streuner:28,glutlaeufer:12,lavaklumpen:10,hoellenfuerst:1'
+      21: 'streuner:35,knochenschuetze:16,koeter:10'
+      22: 'streuner:40,tiefseewaechter:25'
+      23: 'streuner:30,schattenwandler:25'
+      24: 'streuner:38,knochenschuetze:15,schattenwandler:15'
+      25: 'streuner:35,tiefseewaechter:20,knallkopf:14'
+      26: 'koeter:78'
+      27: 'streuner:40,tiefseewaechter:18,schattenwandler:18'
+      28: 'streuner:44,knochenschuetze:14,tiefseewaechter:14,schattenwandler:14'
+      29: 'streuner:50,tiefseewaechter:22,koeter:22'
+      30: 'streuner:50,tiefseewaechter:25,schattenwandler:25,nachtmahr:1'
+  blutvilla:
+    name: Blutvilla
+    description: Bruchlandung im Hof einer alten Villa – lüfte ihre Geheimnisse!
+    max-rounds: 30
+    rounds:
+      1: 'moderleiche:9'
+      2: 'moderleiche:7,schleimling:4'
+      3: 'moderleiche:8,schleimling:4,glibber:4'
+      4: 'moderleiche:8,schleimling:4,glibber:3,kraeuterhexe:3'
+      5: 'wolfsmensch:6,koeter:6'
+      6: 'moderleiche:13,kraeuterhexe:4'
+      7: 'moderleiche:12,schleimling:3,kraeuterhexe:3'
+      8: 'moderleiche:12,grunzer:5'
+      9: 'moderleiche:14,schleimling:4,glibber:4'
+      10: 'moderleiche:16,schleimling:4,kraeuterhexe:4,schleimkoenig:1'
+      11: 'moderleiche:17,doerrleiche:10'
+      12: 'moderleiche:17,knochenritter:12'
+      13: 'moderleiche:13,doerrleiche:8,knochenritter:8'
+      14: 'moderleiche:23,knochenritter:6,kraeuterhexe:4'
+      15: 'wolfsmensch:18,koeter:15'
+      16: 'moderleiche:15,doerrleiche:8,knochenritter:8'
+      17: 'moderleiche:15,doerrleiche:6,knochenritter:6,kraeuterhexe:6'
+      18: 'moderleiche:22,grunzer:8'
+      19: 'moderleiche:20,doerrleiche:8,knochenritter:8'
+      20: 'moderleiche:21,doerrleiche:8,knochenritter:8,der_verdorrte:1'
+      21: 'moderleiche:24,phantomleiche:15'
+      22: 'moderleiche:21,zischer:9,gewitterzischer:9'
+      23: 'moderleiche:24,phantomleiche:12,gewitterzischer:6'
+      24: 'moderleiche:24,schattenjuenger:18'
+      25: 'wolfsmensch:28,koeter:20'
+      26: 'schattenjuenger:36'
+      27: 'moderleiche:20,phantomleiche:11,schattenjuenger:11'
+      28: 'moderleiche:34,grunzer:20'
+      29: 'moderleiche:31,phantomleiche:12,gewitterzischer:8,schattenjuenger:12'
+      30: 'moderleiche:34,phantomleiche:18,schattenjuenger:18,der_namenlose:1'

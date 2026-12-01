@@ -1,0 +1,143 @@
+package de.crafterteam.zombies.command;
+
+import de.crafterteam.zombies.ZombiesPlugin;
+import de.crafterteam.zombies.game.Game;
+import de.crafterteam.zombies.stats.Stats;
+import de.crafterteam.zombies.util.Msg;
+import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.entity.Player;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/** /zombies join [map] | leave | list | start | stop | stats [spieler] */
+public final class ZombiesCommand implements TabExecutor {
+
+    private final ZombiesPlugin plugin;
+
+    public ZombiesCommand(ZombiesPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    @Override
+    public boolean onCommand(@NotNull CommandSender s, @NotNull Command cmd, @NotNull String label, String @NotNull [] a) {
+        String sub = a.length == 0 ? "help" : a[0].toLowerCase();
+        Player p = s instanceof Player pl ? pl : null;
+        switch (sub) {
+            case "join" -> {
+                if (p == null) return true;
+                if (a.length > 1) {
+                    Game g = plugin.games().byMap(a[1]);
+                    if (g == null) Msg.send(p, "<bad>Map nicht gefunden.");
+                    else plugin.games().join(p, g);
+                } else plugin.games().quickJoin(p);
+            }
+            case "leave" -> {
+                if (p == null) return true;
+                if (plugin.games().get(p) == null) {
+                    Msg.send(p, "<bad>Du bist in keiner Partie.");
+                    return true;
+                }
+                plugin.games().leave(p);
+                if (!plugin.network().handleLeave(p)) plugin.network().toFallback(p);
+            }
+            case "list" -> {
+                Msg.send(s, "<txt>Partien:");
+                for (Game g : plugin.games().all()) {
+                    String st = switch (g.state()) {
+                        case WAITING -> "<ok>wartet";
+                        case COUNTDOWN -> "<acc>startet";
+                        case RUNNING -> "<blood>Runde " + g.round();
+                        case ENDING -> "<mut>endet";
+                    };
+                    s.sendMessage(Msg.mm(" <dim>#" + g.id + " <txt>" + Msg.esc(g.map.display) + " <mut>(" + g.theme.name + ") "
+                            + st + " <dim>· <txt>" + g.playerCount() + "/" + g.maxPlayers()));
+                }
+            }
+            case "start" -> {
+                if (!s.hasPermission("zombies.start")) {
+                    Msg.send(s, "<bad>Dazu hast du keine Rechte.");
+                    return true;
+                }
+                Game g = p != null ? plugin.games().get(p) : (a.length > 1 ? plugin.games().byMap(a[1]) : null);
+                if (g == null) Msg.send(s, "<bad>Keine Partie gefunden.");
+                else {
+                    g.forceStart();
+                    Msg.send(s, "<ok>Partie startet gleich.");
+                }
+            }
+            case "stop" -> {
+                if (!s.hasPermission("zombies.admin")) {
+                    Msg.send(s, "<bad>Dazu hast du keine Rechte.");
+                    return true;
+                }
+                Game g = a.length > 1 ? plugin.games().byMap(a[1]) : p != null ? plugin.games().get(p) : null;
+                if (g == null) Msg.send(s, "<bad>Keine Partie gefunden.");
+                else {
+                    g.end(false);
+                    Msg.send(s, "<ok>Partie beendet.");
+                }
+            }
+            case "gold" -> {
+                if (!s.hasPermission("zombies.admin") || p == null) return true;
+                Game g = plugin.games().get(p);
+                if (g == null || g.zp(p) == null) return true;
+                int amount = a.length > 1 ? Integer.parseInt(a[1]) : 10000;
+                g.zp(p).addGold(amount);
+                Msg.send(p, "<g>+" + amount + " Gold <dim>(Test)");
+            }
+            case "stats" -> {
+                UUID id;
+                String name;
+                if (a.length > 1) {
+                    Player t = Bukkit.getPlayerExact(a[1]);
+                    id = t != null ? t.getUniqueId() : plugin.stats().byName(a[1]);
+                    name = a[1];
+                } else if (p != null) {
+                    id = p.getUniqueId();
+                    name = p.getName();
+                } else return true;
+                if (id == null) {
+                    Msg.send(s, "<bad>Keine Statistiken gefunden.");
+                    return true;
+                }
+                Stats.Entry e = plugin.stats().get(id);
+                Msg.send(s, "<txt><b>Statistiken von " + Msg.esc(name) + "</b>");
+                s.sendMessage(Msg.mm(" <mut>Partien: <txt>" + e.games + " <dim>· <mut>Siege: <ok>" + e.wins + " <dim>· <mut>Beste Runde: <blood>" + e.bestRound));
+                s.sendMessage(Msg.mm(" <mut>Kills: <txt>" + Msg.num(e.kills) + " <dim>· <mut>Kopfschüsse: <txt>" + Msg.num(e.headshots)));
+                s.sendMessage(Msg.mm(" <mut>Am Boden: <txt>" + e.downs + " <dim>· <mut>Belebt: <txt>" + e.revives + " <dim>· <mut>Gestorben: <txt>" + e.deaths));
+                s.sendMessage(Msg.mm(" <mut>Gold verdient: <g>" + Msg.num(e.gold) + " <dim>· <mut>Runden gesamt: <txt>" + e.rounds));
+                long ot = plugin.proxy().onlineTime(id);
+                if (ot > 0) s.sendMessage(Msg.mm(" <mut>Onlinezeit (Netzwerk): <txt>" + ot / 3_600_000 + "h " + (ot / 60_000) % 60 + "m"));
+            }
+            default -> {
+                Msg.send(s, "<txt><b>Zombies</b>");
+                s.sendMessage(Msg.mm(" <pri>/zombies join [map] <dim>– <mut>Partie beitreten"));
+                s.sendMessage(Msg.mm(" <pri>/zombies leave <dim>– <mut>Partie verlassen"));
+                s.sendMessage(Msg.mm(" <pri>/zombies list <dim>– <mut>alle Partien"));
+                s.sendMessage(Msg.mm(" <pri>/zombies stats [spieler] <dim>– <mut>Statistiken"));
+                if (s.hasPermission("zombies.start")) s.sendMessage(Msg.mm(" <pri>/zombies start <dim>– <mut>Countdown verkürzen"));
+                if (s.hasPermission("zombies.admin")) s.sendMessage(Msg.mm(" <pri>/zombies stop [map] · gold [n] <dim>– <mut>Admin · <pri>/zsetup <dim>– Maps"));
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(@NotNull CommandSender s, @NotNull Command c, @NotNull String l, String @NotNull [] a) {
+        if (a.length == 1) {
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats"));
+            if (s.hasPermission("zombies.start")) subs.add("start");
+            if (s.hasPermission("zombies.admin")) subs.addAll(List.of("stop", "gold"));
+            return subs.stream().filter(x -> x.startsWith(a[0].toLowerCase())).toList();
+        }
+        if (a.length == 2 && List.of("join", "stop", "start").contains(a[0].toLowerCase()))
+            return plugin.games().all().stream().map(g -> g.map.id).filter(x -> x.startsWith(a[1].toLowerCase())).toList();
+        return null;
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "pack": {
+    "description": "§2CrafterTeam Zombies §7– Waffen & Mob-Skins",
+    "pack_format": 46,
+    "supported_formats": {
+      "min_inclusive": 46,
+      "max_inclusive": 9999
+    },
+    "min_format": 46,
+    "max_format": 9999
+  }
+}
