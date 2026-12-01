@@ -37,6 +37,7 @@ public final class Combat {
 
     private final ZombiesPlugin plugin;
     private boolean gunDamage;
+    private final Map<java.util.UUID, long[]> popupBudget = new HashMap<>();
 
     public Combat(ZombiesPlugin plugin) {
         this.plugin = plugin;
@@ -97,19 +98,20 @@ public final class Combat {
     public void updateAmmo(ZPlayer z, Player p) {
         WeaponSlot ws = z.slot(p.getInventory().getHeldItemSlot());
         if (ws == null || !ws.weapon.usesAmmo()) {
-            p.setLevel(0);
-            p.setExp(0);
+            if (p.getLevel() != 0) p.setLevel(0);
+            if (p.getExp() != 0) p.setExp(0);
             return;
         }
         long now = Bukkit.getCurrentTick();
         int clip = ws.weapon.clip(ws.level);
-        p.setLevel(ws.ammo);
+        if (p.getLevel() != ws.ammo) p.setLevel(ws.ammo);
         if (ws.reloading(now)) {
             float f = (float) (now - ws.reloadStart) / Math.max(1, ws.reloadEnd - ws.reloadStart);
             p.setExp(Math.max(0f, Math.min(0.999f, f)));
             p.sendActionBar(Msg.mm("<acc>Nachladen… " + Msg.bar(now - ws.reloadStart, ws.reloadEnd - ws.reloadStart, 20, "acc", "dim")));
         } else {
-            p.setExp(Math.max(0f, Math.min(0.999f, ws.clip / (float) clip)));
+            float exp = Math.max(0f, Math.min(0.999f, ws.clip / (float) clip));
+            if (Math.abs(p.getExp() - exp) > 0.001f) p.setExp(exp);
             if (ws.clip == 0 && ws.ammo == 0) p.sendActionBar(Msg.mm("<bad>Keine Munition! <mut>Kaufe Munition am Waffen-Shop."));
         }
     }
@@ -407,6 +409,14 @@ public final class Combat {
     /** Schwebende Schadenszahl – nur der Schütze sieht sie. */
     public void popup(Player p, Location at, double dmg, boolean head, boolean kill) {
         if (!plugin.getConfig().getBoolean("weapons.damage-numbers", true)) return;
+        // höchstens 6 Zahlen pro Spieler und halber Sekunde (Flammenwerfer, Schrot …)
+        long tick = Bukkit.getCurrentTick() / 10;
+        long[] c = popupBudget.computeIfAbsent(p.getUniqueId(), k -> new long[2]);
+        if (c[0] != tick) {
+            c[0] = tick;
+            c[1] = 0;
+        }
+        if (++c[1] > 6 && !kill) return;
         String n = dmg >= 10 ? String.valueOf((int) Math.round(dmg)) : String.format(java.util.Locale.GERMANY, "%.1f", dmg);
         String text = kill ? "<blood><b>☠ " + n : head ? "<acc><b>✦ " + n : "<txt>" + n;
         Location l = at.clone().add((Math.random() - 0.5) * 0.5, 0.2 + Math.random() * 0.3, (Math.random() - 0.5) * 0.5);

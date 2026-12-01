@@ -28,12 +28,19 @@ public final class GameManager {
     public void load() {
         shutdown();
         nextId = 1;
-        for (ZMap m : plugin.maps().all()) {
+        for (ZMap m0 : new ArrayList<>(plugin.maps().all())) {
+            ZMap m = m0;
             if (plugin.getConfig().getStringList("disabled-maps").contains(m.id)) continue;
             if (m.bukkitWorld() == null && m.world != null && de.crafterteam.zombies.util.Worlds.exists(m.world)) {
                 plugin.getLogger().info("Lade Map-Welt " + m.world + " …");
                 World w = de.crafterteam.zombies.util.Worlds.load(m.world);
                 if (w != null) m.world = w.getName();
+            }
+            ZMap up = de.crafterteam.zombies.map.MapImporter.upgrade(plugin, m);
+            if (up != null) {
+                plugin.maps().add(up);
+                plugin.maps().save(up);
+                m = up;
             }
             if (!m.playable()) {
                 plugin.getLogger().warning("Map '" + m.id + "' ist noch nicht spielbar: " + m.problems());

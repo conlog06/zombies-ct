@@ -85,8 +85,13 @@ public final class GameListener implements Listener {
         if (g.state() != Game.State.RUNNING) return;
         ZPlayer z = g.zp(p);
         if (z == null || !z.alive()) return;
-        // Shops & Türen haben Vorrang
+        // Aufzüge, Shops & Türen haben Vorrang
         if (e.getAction() == Action.RIGHT_CLICK_BLOCK && e.getClickedBlock() != null) {
+            Object[] lift = g.elevatorAt(e.getClickedBlock());
+            if (lift != null) {
+                g.useElevator(z, p, (ZMap.Elevator) lift[0], (ZMap.Stop) lift[1]);
+                return;
+            }
             ZMap.Shop shop = g.map.shopAt(e.getClickedBlock());
             if (shop != null) {
                 g.useShop(z, p, shop);
@@ -109,6 +114,14 @@ public final class GameListener implements Listener {
         e.setCancelled(true);
         if (e.getHand() != EquipmentSlot.HAND || g.state() != Game.State.RUNNING) return;
         ZPlayer z = g.zp(p);
+        // Rahmen-Shops (Itemrahmen des Erbauers)
+        if (z != null && z.alive() && e.getRightClicked() instanceof org.bukkit.entity.ItemFrame f) {
+            ZMap.Shop shop = g.map.shopAt(f.getLocation().getBlock());
+            if (shop != null) {
+                g.useShop(z, p, shop);
+                return;
+            }
+        }
         String tag = Items.tag(p.getInventory().getItemInMainHand());
         if (z != null && tag != null && tag.startsWith("w")) plugin.combat().shoot(g, z, p);
     }
@@ -255,6 +268,16 @@ public final class GameListener implements Listener {
         if (!(e.getEntity().getShooter() instanceof LivingEntity shooter) || !(e.getHitEntity() instanceof Player p)) return;
         Game g = gameOf(shooter);
         if (g != null && g.zp(p) != null) g.horde.arrowHit(shooter, p);
+    }
+
+    @EventHandler
+    public void onHangingBreak(org.bukkit.event.hanging.HangingBreakEvent e) {
+        if (plugin.games().byWorld(e.getEntity().getWorld()) != null) e.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onFrameDamage(org.bukkit.event.entity.EntityDamageEvent e) {
+        if (e.getEntity() instanceof org.bukkit.entity.Hanging && plugin.games().byWorld(e.getEntity().getWorld()) != null) e.setCancelled(true);
     }
 
     @EventHandler

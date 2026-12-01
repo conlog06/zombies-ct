@@ -111,11 +111,12 @@ public final class Game {
     private final Map<String, Integer> windowStage = new HashMap<>();
     private final Map<UUID, Integer> repairProgress = new HashMap<>();
     private final List<Entity> holograms = new ArrayList<>();
-    private final Map<String, Entity> doorHolos = new HashMap<>();
+    private final Map<String, java.util.List<Entity>> doorHolos = new HashMap<>();
     private final List<Drop> drops = new ArrayList<>();
     private final Map<String, LuckyRoll> lucky = new HashMap<>();
     public final Horde horde;
     private GameMap orientation;
+    private final Atmosphere atmosphere;
     private boolean power;
     private int round, countdown, dragonPrice, dropsThisRound;
     private long nextRoundAt, startedAt, instaKillUntil, doubleGoldUntil;
@@ -123,6 +124,7 @@ public final class Game {
     private BukkitTask task;
     private int tickCount;
     private final Scoreboard board;
+    private final String[] lastLines = new String[15];
     private final Objective sidebar;
     private final BossBar bar = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.GREEN, BossBar.Overlay.NOTCHED_10);
 
@@ -132,6 +134,7 @@ public final class Game {
         this.map = map;
         this.theme = theme;
         this.horde = new Horde(plugin, this);
+        this.atmosphere = new Atmosphere(plugin, this);
         board = Bukkit.getScoreboardManager().getNewScoreboard();
         sidebar = board.registerNewObjective("zombies", Criteria.DUMMY, Msg.mm(Msg.LOGO));
         sidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
@@ -265,6 +268,7 @@ public final class Game {
         clearDrops();
         for (LuckyRoll r : lucky.values()) if (r.display != null) r.display.remove();
         lucky.clear();
+        if (atmosphere != null) atmosphere.reset();
         openRooms.clear();
         openRooms.add(map.startRoom);
         openDoors.clear();
@@ -297,8 +301,21 @@ public final class Game {
         World w = world();
         if (w == null) return;
         for (ZMap.Shop s : map.shops.values()) {
-            Location l = s.loc(w).add(0, 1.15, 0);
             String[] text = shopText(s);
+            if (s.frame) {
+                // Itemrahmen des Erbauers: Ware in den Rahmen, Schild knapp darüber
+                ItemStack icon = shopIcon(s);
+                for (Entity e : w.getNearbyEntities(s.loc(w).add(0, 0.5, 0), 0.7, 0.7, 0.7)) {
+                    if (e instanceof org.bukkit.entity.ItemFrame f) {
+                        if (icon != null) f.setItem(icon, false);
+                        f.setFixed(true);
+                        f.setInvulnerable(true);
+                    }
+                }
+                holograms.add(text(s.loc(w).add(s.fx * 0.15, 1.05, s.fz * 0.15), text[0] + "\n" + text[1]));
+                continue;
+            }
+            Location l = s.loc(w).add(0, 1.15, 0);
             holograms.add(text(l.clone().add(0, 0.55, 0), text[0] + "\n" + text[1]));
             ItemStack icon = shopIcon(s);
             if (icon != null) {
@@ -313,12 +330,34 @@ public final class Game {
             }
         }
         for (ZMap.Door d : map.doors.values()) {
-            ZMap.Room to = map.rooms.get(d.roomB);
-            ZMap.Room from = map.rooms.get(d.roomA);
-            String name = (from != null ? from.name : d.roomA) + " <dim>⇄</dim> " + (to != null ? to.name : d.roomB);
-            TextDisplay t = text(d.center(w).add(0, 0.3, 0), "<txt><b>" + name + "</b>\n<mut>Rechtsklick: <g>" + Msg.num(d.price) + " Gold");
-            holograms.add(t);
-            doorHolos.put(d.id, t);
+            ZMap.Room ra = map.rooms.get(d.roomA), rb = map.rooms.get(d.roomB);
+            String name = (ra != null ? ra.name : d.roomA) + " <dim>⇄</dim> " + (rb != null ? rb.name : d.roomB);
+            String label = "<txt><b>" + name + "</b>\n<mut>Rechtsklick: <g>" + Msg.num(d.price) + " Gold";
+            // vor die Tür (beidseitig), nicht in die Wand
+            boolean thinX = d.min.getBlockX() == d.max.getBlockX();
+            boolean thinZ = d.min.getBlockZ() == d.max.getBlockZ();
+            Location c = d.center(w);
+            c.setY(d.min.getBlockY() + 1.6);
+            java.util.List<Entity> list = new ArrayList<>();
+            for (int side : new int[]{-1, 1}) {
+                Location at = c.clone().add(thinX ? side * 1.1 : 0, 0, thinZ && !thinX ? side * 1.1 : 0);
+                if (!at.getBlock().isPassable()) continue;
+                TextDisplay t = text(at, label);
+                holograms.add(t);
+                list.add(t);
+            }
+            doorHolos.put(d.id, list);
+        }
+        for (ZMap.Elevator e : map.elevators.values()) {
+            for (ZMap.Stop st : e.stops) {
+                Location stand = Loc.parse(w, st.stand);
+                if (stand == null) continue;
+                StringBuilder to = new StringBuilder();
+                for (ZMap.Stop o : e.stops) if (o != st) to.append(to.length() == 0 ? "" : ", ").append(o.name);
+                Location at = new Location(w, st.door.getX() + 0.5, st.door.getY() + 2.3, st.door.getZ() + 0.5)
+                        .add(stand.toVector().subtract(new org.bukkit.util.Vector(st.door.getX() + 0.5, stand.getY(), st.door.getZ() + 0.5)).setY(0).multiply(0.6));
+                holograms.add(text(at, "<info><b>⇅ " + Msg.esc(e.name) + "</b>\n<mut>nach <txt>" + Msg.esc(to.toString()) + "\n<dim>Tür anklicken"));
+            }
         }
     }
 
@@ -329,6 +368,8 @@ public final class Game {
             e.setPersistent(false);
             e.setShadowed(true);
             e.setBackgroundColor(Color.fromARGB(90, 0, 0, 0));
+            e.setViewRange(0.35f);
+            e.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(), new Vector3f(0.8f), new AxisAngle4f()));
             tagEntity(e);
         });
     }
@@ -363,7 +404,10 @@ public final class Game {
                 Weapon w = Weapon.get(s.arg);
                 yield w == null ? null : Items.model(new ItemStack(w.material()), w.model(0));
             }
-            case ARMOR -> new ItemStack(armorMaterial(s.arg));
+            case ARMOR -> {
+                Material m = s.frame ? armorPiece(s.arg) : armorMaterial(s.arg);
+                yield new ItemStack(m);
+            }
             case PERK -> {
                 Perk p = Perk.of(s.arg);
                 yield p == null ? null : Items.model(new ItemStack(Material.POTION), p.icon());
@@ -479,6 +523,9 @@ public final class Game {
             for (String line : plugin.getConfig().getStringList("messages.start-tips")) p.sendMessage(Msg.mm(line));
         }
         nextRoundAt = Bukkit.getCurrentTick() + 20L * plugin.getConfig().getInt("game.first-round-delay", 10);
+        if (players.size() < 3 && scale("mobs") < 1.0)
+            broadcast("<mut>Nur " + players.size() + " Spieler – Wellen sind angepasst: <txt>" + Math.round(scale("mobs") * 100)
+                    + " %</txt> Gegner, <txt>" + Math.round(scale("health") * 100) + " %</txt> Leben.");
         playSound(Sound.ENTITY_ZOMBIE_VILLAGER_CONVERTED, 0.8f);
         plugin.games().changed();
     }
@@ -503,6 +550,7 @@ public final class Game {
                     Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(1800), Duration.ofMillis(500))));
         }
         playSound(Sound.ENTITY_WITHER_SPAWN, 0.35f);
+        atmosphere.roundStart(round);
         horde.startRound(round);
         nextRoundAt = 0;
     }
@@ -584,6 +632,11 @@ public final class Game {
         }
         horde.clear();
         clearDrops();
+        World w = world();
+        if (w != null) {
+            for (ZMap.Door d : map.doors.values()) for (ZMap.SavedBlock b : d.blocks) b.restore(w);
+            for (ZMap.Window win : map.windows.values()) for (ZMap.SavedBlock b : win.blocks) b.restore(w);
+        }
         for (Entity e : holograms) e.remove();
         holograms.clear();
         if (task != null) task.cancel();
@@ -633,7 +686,10 @@ public final class Game {
                 if (tickCount % 4 == 0 && --countdown <= 0) finish();
             }
         }
-        if (tickCount % 4 == 0) updateDisplay();
+        if (tickCount % 4 == 0) {
+            updateDisplay();
+            atmosphere.tick(state == State.RUNNING, state == State.RUNNING && horde.boss() != null);
+        }
     }
 
     private void tickPlayers(long now) {
@@ -861,8 +917,8 @@ public final class Game {
             w.spawnParticle(Particle.BLOCK, block.getLocation().add(0.5, 0.5, 0.5), 6, 0.3, 0.3, 0.3, block.getBlockData());
             block.setType(Material.AIR, false);
         }
-        Entity holo = doorHolos.remove(d.id);
-        if (holo != null) holo.remove();
+        java.util.List<Entity> holo = doorHolos.remove(d.id);
+        if (holo != null) for (Entity h : holo) h.remove();
         w.playSound(d.center(w), Sound.BLOCK_IRON_DOOR_OPEN, 1f, 0.7f);
         String newRoom = openRooms.contains(d.roomA) ? d.roomB : d.roomA;
         openRooms.add(d.roomA);
@@ -871,6 +927,96 @@ public final class Game {
         broadcast("<txt>" + Msg.esc(z.name) + " <mut>hat <pri>" + Msg.esc(r == null ? newRoom : r.name) + " <mut>geöffnet.");
         horde.roomOpened(newRoom);
         return true;
+    }
+
+    // ── Aufzüge ──────────────────────────────────────────────────────
+
+    private final Map<String, Long> elevatorBusy = new HashMap<>();
+
+    /** @return Aufzug-Haltestelle an diesem Block (Tür oder Knopf daneben) oder null */
+    public Object[] elevatorAt(Block b) {
+        for (ZMap.Elevator e : map.elevators.values())
+            for (ZMap.Stop st : e.stops) {
+                if (st.isDoor(b)) return new Object[]{e, st};
+                String n = b.getType().name();
+                if (n.endsWith("_BUTTON") && b.getLocation().toVector().distance(st.door) < 2.6) return new Object[]{e, st};
+            }
+        return null;
+    }
+
+    public void useElevator(ZPlayer z, Player p, ZMap.Elevator e, ZMap.Stop from) {
+        long now = Bukkit.getCurrentTick();
+        if (elevatorBusy.getOrDefault(e.id, 0L) > now) {
+            p.sendActionBar(Msg.mm("<mut>Der Aufzug fährt gerade …"));
+            return;
+        }
+        if (!openRooms.contains(from.room)) {
+            p.sendActionBar(Msg.mm("<bad>Öffne zuerst " + roomName(from.room) + "."));
+            return;
+        }
+        // nächste erreichbare Haltestelle
+        ZMap.Stop to = null;
+        int i = e.stops.indexOf(from);
+        for (int k = 1; k < e.stops.size(); k++) {
+            ZMap.Stop cand = e.stops.get((i + k) % e.stops.size());
+            if (openRooms.contains(cand.room)) {
+                to = cand;
+                break;
+            }
+        }
+        if (to == null) {
+            ZMap.Stop next = e.stops.get((i + 1) % e.stops.size());
+            p.sendActionBar(Msg.mm("<bad>Gesperrt – <txt>" + roomName(next.room) + "</txt> ist noch nicht geöffnet."));
+            p.playSound(p.getLocation(), Sound.BLOCK_IRON_DOOR_CLOSE, 0.7f, 0.8f);
+            return;
+        }
+        World w = world();
+        Location start = Loc.parse(w, from.stand), target = Loc.parse(w, to.stand);
+        if (start == null || target == null) return;
+        int ticks = plugin.getConfig().getInt("elevators.travel-ticks", 40);
+        elevatorBusy.put(e.id, now + ticks + 20);
+        java.util.List<Player> riders = new ArrayList<>();
+        for (ZPlayer o : players.values()) {
+            Player op = o.player();
+            if (op != null && o.state != ZPlayer.State.DEAD && op.getWorld() == w && op.getLocation().distanceSquared(start) < 9) riders.add(op);
+        }
+        w.playSound(start, Sound.BLOCK_IRON_DOOR_OPEN, 1f, 0.8f);
+        w.playSound(start, Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1.4f);
+        for (Player r : riders) {
+            r.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, 4, true, false, false));
+            r.sendActionBar(Msg.mm("<info>⇅ " + Msg.esc(e.name) + " <mut>fährt nach <txt>" + Msg.esc(to.name) + "</txt> …"));
+            r.playSound(r.getLocation(), Sound.ENTITY_MINECART_RIDING, 0.6f, 0.7f);
+        }
+        ZMap.Stop dest = to;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (state != State.RUNNING) return;
+            for (Player r : riders) {
+                if (!r.isOnline() || zp(r) == null) continue;
+                r.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 25, 0, true, false, false));
+                r.teleport(target.clone().add(randomOffset(0.3)));
+                r.stopSound(Sound.ENTITY_MINECART_RIDING);
+                r.playSound(target, Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.6f);
+                r.sendActionBar(Msg.mm("<ok>" + Msg.esc(dest.name)));
+            }
+            w.playSound(target, Sound.BLOCK_IRON_DOOR_OPEN, 1f, 0.8f);
+        }, ticks);
+    }
+
+    private String roomName(String id) {
+        ZMap.Room r = map.rooms.get(id);
+        return r == null ? id : r.name;
+    }
+
+    // ── Spielerzahl ──────────────────────────────────────────────────
+
+    /** Anpassung an die Spielerzahl (config scaling.&lt;anzahl&gt;.&lt;key&gt;), Standard 1.0. */
+    public double scale(String key) {
+        int n = Math.max(1, Math.min(4, alivePlayersCount()));
+        return plugin.getConfig().getDouble("scaling." + n + "." + key, 1.0);
+    }
+
+    private int alivePlayersCount() {
+        return state == State.RUNNING ? players.size() : Math.max(1, players.size());
     }
 
     // ── Shops ────────────────────────────────────────────────────────
@@ -992,6 +1138,11 @@ public final class Game {
             case "diamond", "diamant" -> 4;
             default -> 1;
         };
+    }
+
+    /** Für Itemrahmen: Brustpanzer bzw. Hose der Stufe. */
+    private static Material armorPiece(String arg) {
+        return armorMaterial(arg);
     }
 
     private static Material armorMaterial(String arg) {
@@ -1271,6 +1422,7 @@ public final class Game {
             if (s > 7) break;
         }
         inv.setItem(8, Items.tag(Items.icon("gold", Material.GOLD_NUGGET, "<g><b>" + Msg.num(z.gold) + " Gold"), "gold"));
+        z.shownGold = z.gold;
         if (orientation != null) inv.setItem(4, orientation.item());
         inv.setHelmet(armor(z.armorUpper, true, true));
         inv.setChestplate(armor(z.armorUpper, true, false));
@@ -1349,17 +1501,22 @@ public final class Game {
         int n = Math.min(15, lines.size());
         for (int i = 0; i < 15; i++) {
             String entry = "l" + i;
+            String line = i < n ? lines.get(i) + "#" + (n - i) : null;
+            if (java.util.Objects.equals(line, lastLines[i])) continue;   // nur Geändertes senden
+            lastLines[i] = line;
             if (i < n) {
                 var score = sidebar.getScore(entry);
                 score.setScore(n - i);
                 score.customName(Msg.mm(lines.get(i).isEmpty() ? "<dim> " : lines.get(i)));
             } else board.resetScores(entry);
         }
-        // Gold-Item aktuell halten
+        // Gold-Item nur bei Änderung neu setzen
         if (state == State.RUNNING) for (ZPlayer z : players.values()) {
             Player p = z.player();
-            if (p != null && z.state != ZPlayer.State.DEAD)
+            if (p != null && z.state != ZPlayer.State.DEAD && z.shownGold != z.gold) {
+                z.shownGold = z.gold;
                 p.getInventory().setItem(8, Items.tag(Items.icon("gold", Material.GOLD_NUGGET, "<g><b>" + Msg.num(z.gold) + " Gold"), "gold"));
+            }
         }
     }
 

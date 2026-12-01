@@ -62,7 +62,8 @@ public final class Horde {
         Location front, inside;
         boolean entered, shield;
         int breakProgress;
-        long spawned, lastNear;
+        long spawned, lastNear, nextPath;
+        boolean glowing;
         final Map<String, Long> next = new HashMap<>();
 
         ZMob(LivingEntity entity, MobType type) {
@@ -80,7 +81,7 @@ public final class Horde {
     private final Deque<String> queue = new ArrayDeque<>();
     private final List<Trail> trails = new ArrayList<>();
     private int total, round;
-    private long nextSpawn;
+    private long nextSpawn, roundStart;
 
     public Horde(ZombiesPlugin plugin, Game game) {
         this.plugin = plugin;
@@ -126,14 +127,15 @@ public final class Horde {
         queue.clear();
         List<String> normal = new ArrayList<>();
         List<String> bosses = new ArrayList<>();
-        double countMult = 1.0 + plugin.getConfig().getDouble("game.extra-mobs-per-player", 0.0) * Math.max(0, game.playerCount() - 1);
+        // weniger Gegner bei 1–2 Spielern (config scaling), ab 3 normal
+        double countMult = game.scale("mobs") + plugin.getConfig().getDouble("game.extra-mobs-per-player", 0.0) * Math.max(0, game.playerCount() - 3);
         for (Theme.Entry e : game.theme.wave(round, plugin.content().mobs())) {
             MobType t = plugin.content().mob(e.mob());
             if (t == null) {
                 plugin.getLogger().warning("Unbekannter Gegner in Runde " + round + ": " + e.mob());
                 continue;
             }
-            int n = t.boss ? e.count() : (int) Math.ceil(e.count() * countMult);
+            int n = t.boss ? e.count() : Math.max(1, (int) Math.round(e.count() * countMult));
             for (int i = 0; i < n; i++) (t.boss ? bosses : normal).add(t.id);
         }
         Collections.shuffle(normal);
@@ -143,6 +145,7 @@ public final class Horde {
         queue.addAll(normal);
         total = queue.size();
         nextSpawn = Bukkit.getCurrentTick() + 40;
+        roundStart = Bukkit.getCurrentTick();
         if (!bosses.isEmpty()) {
             for (String b : bosses) {
                 MobType t = plugin.content().mob(b);
@@ -168,12 +171,19 @@ public final class Horde {
         List<ZPlayer> alive = game.alivePlayers();
         for (ZMob m : new ArrayList<>(mobs.values())) ai(m, alive, now);
         tickTrails(now, alive);
+        // die letzten Gegner leuchten, damit man sie findet
+        int glowAt = plugin.getConfig().getInt("game.glow-last", 3);
+        boolean glow = queue.isEmpty() && mobs.size() <= glowAt && now - roundStart > 20 * 30;
+        for (ZMob m : mobs.values()) if (m.glowing != glow) {
+            m.glowing = glow;
+            m.entity.setGlowing(glow);
+        }
         if (removed) checkCleared();
     }
 
     private void spawnTick(long now) {
         if (queue.isEmpty() || now < nextSpawn) return;
-        int maxAlive = plugin.getConfig().getInt("game.max-alive", 24) + 4 * Math.max(0, game.playerCount() - 1);
+        int maxAlive = (int) Math.round((plugin.getConfig().getInt("game.max-alive", 24) + 4 * Math.max(0, game.playerCount() - 1)) * game.scale("max-alive"));
         int per = 1 + round / 12;
         for (int i = 0; i < per && !queue.isEmpty() && mobs.size() < maxAlive; i++) {
             MobType t = plugin.content().mob(queue.peekFirst());
@@ -224,6 +234,7 @@ public final class Horde {
         m.front.setY(s.getY());
         m.inside = Loc.parse(w, win.inside);
         setFollow(m, 2);
+        if (ThreadLocalRandom.current().nextInt(3) == 0) w.playSound(s, Sound.ENTITY_ZOMBIE_AMBIENT, 0.7f, 0.7f + (float) Math.random() * 0.3f);
     }
 
     private void spawnInside(MobType t, ZMap.Window win) {
@@ -254,7 +265,7 @@ public final class Horde {
     private ZMob spawn(MobType t, Location at) {
         Class<? extends Entity> cls = t.entity.getEntityClass();
         if (cls == null || !LivingEntity.class.isAssignableFrom(cls)) return null;
-        double hp = t.health(round, game.difficulty().health);
+        double hp = t.health(round, game.difficulty().health * game.scale(t.boss ? "boss-health" : "health"));
         double dmg = t.damage * game.difficulty().damage;
         Entity spawned = at.getWorld().spawn(at, cls, false, e -> {
             if (!(e instanceof LivingEntity le)) return;
@@ -359,9 +370,15 @@ public final class Horde {
                         game.breakWindow(m.window);
                     }
                     mob.lookAt(m.front);
-                } else mob.getPathfinder().moveTo(m.front, 1.0);
+                } else if (now >= m.nextPath || !mob.getPathfinder().hasPath()) {
+                    m.nextPath = now + 20;
+                    mob.getPathfinder().moveTo(m.front, 1.0);
+                }
             } else if (m.inside != null) {
-                mob.getPathfinder().moveTo(m.inside, 1.2);
+                if (now >= m.nextPath || !mob.getPathfinder().hasPath()) {
+                    m.nextPath = now + 15;
+                    mob.getPathfinder().moveTo(m.inside, 1.2);
+                }
                 if (e.getLocation().distanceSquared(m.inside) < 2.5) enter(m);
             } else enter(m);
             if (now - m.spawned > 20L * plugin.getConfig().getInt("game.stuck-seconds", 45) && m.inside != null) {
@@ -617,6 +634,8 @@ public final class Horde {
         if (m == null) return false;
         Location l = e.getLocation();
         World w = l.getWorld();
+        if (plugin.getConfig().getBoolean("atmosphere.gore", true))
+            w.spawnParticle(Particle.BLOCK, l.clone().add(0, e.getHeight() * 0.6, 0), 18, 0.25, 0.35, 0.25, Material.REDSTONE_BLOCK.createBlockData());
         if (killer != null) {
             ZPlayer z = game.zp(killer);
             if (z != null) z.kills++;

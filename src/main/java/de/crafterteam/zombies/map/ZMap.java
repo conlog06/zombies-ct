@@ -35,6 +35,10 @@ public final class ZMap {
     public final Map<String, Door> doors = new LinkedHashMap<>();
     public final Map<String, Window> windows = new LinkedHashMap<>();
     public final Map<String, Shop> shops = new LinkedHashMap<>();
+    public final Map<String, Elevator> elevators = new LinkedHashMap<>();
+    /** Aus einer Vorlage im Jar importiert (für automatische Updates). */
+    public String template;
+    public int templateVersion;
 
     public ZMap(String id) {
         this.id = id;
@@ -138,17 +142,42 @@ public final class ZMap {
         public String arg = "";
         public int price;
         public int x, y, z;
+        /** Shop in einem Itemrahmen: Blickrichtung des Rahmens (weg von der Wand). */
+        public boolean frame;
+        public int fx, fz;
 
         public Shop(String id) {
             this.id = id;
         }
 
         public boolean is(Block b) {
-            return Math.abs(b.getX() - x) <= 0 && Math.abs(b.getY() - y) <= 1 && Math.abs(b.getZ() - z) <= 0;
+            if (b.getX() == x && b.getZ() == z && Math.abs(b.getY() - y) <= 1) return true;
+            // Rahmen-Shop: auch die Wand dahinter anklickbar
+            return frame && b.getX() == x - fx && b.getZ() == z - fz && b.getY() == y;
         }
 
         public Location loc(World w) {
             return new Location(w, x + 0.5, y, z + 0.5);
+        }
+    }
+
+    /** Aufzug: mehrere Haltestellen (Tür + Standpunkt) auf verschiedenen Etagen. */
+    public static final class Elevator {
+        public final String id;
+        public String name;
+        public final java.util.List<Stop> stops = new ArrayList<>();
+
+        public Elevator(String id) {
+            this.id = id;
+        }
+    }
+
+    public static final class Stop {
+        public String room, name, stand;
+        public Vector door;
+
+        public boolean isDoor(Block b) {
+            return b.getX() == door.getBlockX() && b.getZ() == door.getBlockZ() && b.getY() >= door.getBlockY() - 1 && b.getY() <= door.getBlockY() + 2;
         }
     }
 
@@ -243,9 +272,39 @@ public final class ZMap {
             s.x = v.getBlockX();
             s.y = v.getBlockY();
             s.z = v.getBlockZ();
+            readFrame(s, c.getString("frame"));
             m.shops.put(k, s);
         }
+        readElevators(m, y.getConfigurationSection("elevators"));
+        m.template = y.getString("template");
+        m.templateVersion = y.getInt("template-version", 0);
         return m;
+    }
+
+    public static void readFrame(Shop s, String f) {
+        if (f == null || f.isBlank()) return;
+        String[] p = f.split(",");
+        s.frame = true;
+        s.fx = Integer.parseInt(p[0].trim());
+        s.fz = Integer.parseInt(p[1].trim());
+    }
+
+    public static void readElevators(ZMap m, ConfigurationSection es) {
+        if (es == null) return;
+        for (String k : es.getKeys(false)) {
+            ConfigurationSection c = es.getConfigurationSection(k);
+            Elevator e = new Elevator(k);
+            e.name = c.getString("name", "Aufzug");
+            for (Map<?, ?> raw : c.getMapList("stops")) {
+                Stop st = new Stop();
+                st.room = String.valueOf(raw.get("room"));
+                st.name = String.valueOf(raw.containsKey("name") ? raw.get("name") : st.room);
+                st.stand = String.valueOf(raw.get("stand"));
+                st.door = Loc.parseVec(String.valueOf(raw.get("door")));
+                e.stops.add(st);
+            }
+            if (e.stops.size() >= 2) m.elevators.put(k, e);
+        }
     }
 
     public void save(File file) throws IOException {
@@ -281,6 +340,24 @@ public final class ZMap {
             y.set(p + "arg", s.arg);
             y.set(p + "price", s.price);
             y.set(p + "block", s.x + "," + s.y + "," + s.z);
+            if (s.frame) y.set(p + "frame", s.fx + "," + s.fz);
+        }
+        for (Elevator e : elevators.values()) {
+            y.set("elevators." + e.id + ".name", e.name);
+            java.util.List<Map<String, Object>> list = new ArrayList<>();
+            for (Stop st : e.stops) {
+                Map<String, Object> mm = new LinkedHashMap<>();
+                mm.put("room", st.room);
+                mm.put("name", st.name);
+                mm.put("door", Loc.vec(st.door));
+                mm.put("stand", st.stand);
+                list.add(mm);
+            }
+            y.set("elevators." + e.id + ".stops", list);
+        }
+        if (template != null) {
+            y.set("template", template);
+            y.set("template-version", templateVersion);
         }
         y.save(file);
     }

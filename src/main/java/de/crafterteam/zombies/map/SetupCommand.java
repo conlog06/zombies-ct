@@ -35,7 +35,7 @@ import java.util.UUID;
 public final class SetupCommand implements TabExecutor, Listener {
 
     private static final List<String> SUBS = List.of("wand", "create", "generate", "select", "list", "info", "setspawn", "display",
-            "room", "startroom", "door", "window", "windowinside", "shop", "remove", "rounds", "players", "tp", "save", "reload", "delete", "import", "show");
+            "room", "startroom", "door", "window", "windowinside", "shop", "remove", "rounds", "players", "tp", "save", "reload", "delete", "import", "show", "elevator");
 
     private final ZombiesPlugin plugin;
     private final Map<UUID, String> selected = new HashMap<>();
@@ -179,6 +179,29 @@ public final class SetupCommand implements TabExecutor, Listener {
                 plugin.reloadAll();
                 if (m.spawn() != null) p.teleport(m.spawn());
                 Msg.send(p, m.playable() ? "<ok>Spielbereit! <mut>/zombies join " + m.id : "<bad>Noch nicht spielbar: " + Msg.esc(m.problems()));
+            }
+            case "elevator" -> {
+                ZMap m = map(p);
+                if (m == null) return true;
+                if (a.length < 3 || !m.rooms.containsKey(a[2].toLowerCase())) {
+                    Msg.send(p, "<mut>/zsetup elevator <aufzug-id> <raum> [Name] <dim>– auf die Aufzugstür schauen, davor stehen (= Ankunft)");
+                    return true;
+                }
+                Block door = p.getTargetBlockExact(5);
+                if (door == null) {
+                    Msg.send(p, "<bad>Schaue auf die Aufzugstür.");
+                    return true;
+                }
+                ZMap.Elevator e = m.elevators.computeIfAbsent(a[1].toLowerCase(), ZMap.Elevator::new);
+                if (e.name == null) e.name = "Aufzug";
+                ZMap.Stop st = new ZMap.Stop();
+                st.room = a[2].toLowerCase();
+                st.name = a.length > 3 ? String.join(" ", Arrays.copyOfRange(a, 3, a.length)) : m.rooms.get(st.room).name;
+                st.door = door.getLocation().toVector();
+                st.stand = Loc.str(p.getLocation());
+                e.stops.add(st);
+                save(p, m);
+                Msg.send(p, "<ok>Haltestelle " + e.stops.size() + " für <txt>" + e.id + "</txt> gesetzt" + (e.stops.size() < 2 ? " <mut>– mind. 2 nötig" : "") + ".");
             }
             case "show" -> {
                 ZMap m = map(p);
@@ -488,6 +511,7 @@ public final class SetupCommand implements TabExecutor, Listener {
                 {"window <raum>", "Fenster aus Auswahl (draußen stehen)"},
                 {"shop <typ> [arg] [preis]", "Shop auf angeschauten Block"},
                 {"remove <id> · rounds <n> · players <min> <max>", "Sonstiges"},
+                {"elevator <id> <raum> [name]", "Aufzug-Haltestelle (Tür anschauen)"},
                 {"show", "Spawns, Fenster, Shops & Türen 30 s anzeigen"},
                 {"reload", "alles neu laden"},
         };

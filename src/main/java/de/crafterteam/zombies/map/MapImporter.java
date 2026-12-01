@@ -34,6 +34,24 @@ public final class MapImporter {
         return in == null ? null : YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
     }
 
+    /**
+     * Automatisches Update einer importierten Map, wenn das Plugin eine neuere Vorlage mitbringt
+     * (neue Shops, Aufzüge, Bau-Korrekturen). @return neue Map oder null
+     */
+    public static ZMap upgrade(ZombiesPlugin plugin, ZMap old) {
+        String id = old.template != null ? old.template : (TEMPLATES.contains(old.id) ? old.id : null);
+        if (id == null) return null;
+        YamlConfiguration tpl = template(plugin, id);
+        World w = old.bukkitWorld();
+        if (tpl == null || w == null || tpl.getInt("template-version", 1) <= old.templateVersion) return null;
+        if (old.templateVersion == 0 && old.template == null && tpl.getInt("template-version", 1) <= 1) return null;
+        int n = applyEdits(w, tpl.getStringList("edits"));
+        ZMap m = build(old.id, tpl, w, old);
+        plugin.getLogger().info("Map " + old.id + " auf Vorlage v" + m.templateVersion + " aktualisiert (" + n + " Bau-Änderungen, "
+                + m.shops.size() + " Shops, " + m.elevators.size() + " Aufzüge).");
+        return m;
+    }
+
     /** @return Anzahl angewendeter Block-Änderungen */
     public static int applyEdits(World w, List<String> edits) {
         int n = 0;
@@ -57,7 +75,14 @@ public final class MapImporter {
     }
 
     public static ZMap build(String id, YamlConfiguration y, World w) {
+        return build(id, y, w, null);
+    }
+
+    /** old = bisherige Map (Tür-/Fensterblöcke werden von dort übernommen, falls gerade offen/kaputt). */
+    public static ZMap build(String id, YamlConfiguration y, World w, ZMap old) {
         ZMap m = new ZMap(id);
+        m.template = id;
+        m.templateVersion = y.getInt("template-version", 1);
         m.world = w.getName();
         m.display = y.getString("display", id);
         m.theme = y.getString("theme", "totenstadt");
@@ -77,7 +102,9 @@ public final class MapImporter {
             d.roomB = c.getString("room-b");
             d.min = Loc.parseVec(c.getString("min"));
             d.max = Loc.parseVec(c.getString("max"));
-            for (String s : c.getStringList("cells")) {
+            ZMap.Door od = old == null ? null : old.doors.get(k);
+            if (od != null && !od.blocks.isEmpty()) d.blocks.addAll(od.blocks);
+            else for (String s : c.getStringList("cells")) {
                 Vector v = Loc.parseVec(s);
                 Block b = w.getBlockAt(v.getBlockX(), v.getBlockY(), v.getBlockZ());
                 if (!b.getType().isAir()) d.blocks.add(ZMap.SavedBlock.of(b));
@@ -91,6 +118,12 @@ public final class MapImporter {
             win.room = c.getString("room");
             win.spawn = c.getString("spawn");
             win.inside = c.getString("inside");
+            ZMap.Window ow = old == null ? null : old.windows.get(k);
+            if (ow != null && ow.blocks.size() >= c.getStringList("cells").size()) {
+                win.blocks.addAll(ow.blocks);
+                m.windows.put(k, win);
+                continue;
+            }
             List<Block> blocks = new ArrayList<>();
             for (String s : c.getStringList("cells")) {
                 Vector v = Loc.parseVec(s);
@@ -112,7 +145,14 @@ public final class MapImporter {
             s.x = v.getBlockX();
             s.y = v.getBlockY();
             s.z = v.getBlockZ();
+            ZMap.readFrame(s, c.getString("frame"));
             m.shops.put(k, s);
+        }
+        ZMap.readElevators(m, y.getConfigurationSection("elevators"));
+        if (old != null) {
+            m.minPlayers = old.minPlayers;
+            m.maxPlayers = old.maxPlayers;
+            m.maxRounds = old.maxRounds;
         }
         Location sp = m.spawn();
         if (sp != null) w.setSpawnLocation(sp);

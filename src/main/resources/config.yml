@@ -68,7 +68,8 @@ game:
   world-time: 18000        # Nacht
   world-difficulty: HARD   # NIE PEACEFUL – sonst verschwinden Gegner sofort und machen keinen Schaden
   max-alive: 24            # gleichzeitige Gegner (+4 je weiterem Spieler)
-  extra-mobs-per-player: 0.0   # 0.25 = +25 % Gegner je weiterem Spieler
+  extra-mobs-per-player: 0.0   # zusätzlich +x je Spieler über 3 (z. B. 0.25)
+  glow-last: 3             # die letzten Gegner einer Runde leuchten (nach 30 s)
   spawn-interval: 12       # Ticks zwischen Spawns (sinkt mit den Runden)
   spawn-range: 40          # Fenster in dieser Nähe zu Spielern werden bevorzugt
   break-ticks: 18          # Zeit pro herausgerissener Planke
@@ -84,6 +85,27 @@ game:
   ultimate-needs-power: true
   lucky-pool: [sturmgewehr, schrotflinte, praezisionsgewehr, raketenwerfer, flammenwerfer, blitzschleuder,
                frostkanone, giftpfeilrohr, wasserwerfer, goldgraeber, schockfaust]
+
+# Anpassung an die Spielerzahl (1 = nur mit /zombies start). Ab 3 Spielern normal.
+#   mobs = Anzahl Gegner je Welle, health = Leben normaler Gegner, boss-health = Leben der Bosse,
+#   max-alive = gleichzeitig lebende Gegner
+scaling:
+  1: {mobs: 0.5, health: 0.7, boss-health: 0.5, max-alive: 0.6}
+  2: {mobs: 0.7, health: 0.85, boss-health: 0.7, max-alive: 0.8}
+  3: {mobs: 1.0, health: 1.0, boss-health: 1.0, max-alive: 1.0}
+  4: {mobs: 1.0, health: 1.0, boss-health: 1.0, max-alive: 1.0}
+
+# Aufzüge (Tür oder Rufknopf anklicken – fährt zur nächsten geöffneten Etage)
+elevators:
+  travel-ticks: 40
+
+# Lebendige Spielwelt
+atmosphere:
+  enabled: true
+  sound-chance: 9          # % pro Sekunde für ein fernes Geräusch
+  flicker: true            # Lichtflackern solange kein Strom
+  boss-storm: true         # Gewitter während Boss-Kämpfen
+  gore: true               # Blutspritzer beim Tod
 
 weapons:
   aim: true                # Ducken = Zielen (Zoom, weniger Streuung)

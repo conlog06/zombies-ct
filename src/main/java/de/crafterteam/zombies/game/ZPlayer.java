@@ -17,6 +17,7 @@ public final class ZPlayer {
 
     public final UUID id;
     public final String name;
+    public int shownGold = -1;
     public int gold, goldTotal, kills, downs, revives, deaths, headshots;
     public State state = State.ALIVE;
     public boolean recorded;

@@ -159,7 +159,7 @@ public final class GameMap extends MapRenderer {
         int fy = inWorld ? player.getLocation().getBlockY() : (game.map.spawn() == null ? 64 : game.map.spawn().getBlockY());
         UUID id = player.getUniqueId();
         Long last = lastDraw.get(id);
-        boolean redraw = last == null || now - last >= 20 || !Integer.valueOf(fy).equals(lastFloor.get(id));
+        boolean redraw = last == null || now - last >= 40 || !Integer.valueOf(fy).equals(lastFloor.get(id));
         if (redraw) {
             lastDraw.put(id, now);
             lastFloor.put(id, fy);

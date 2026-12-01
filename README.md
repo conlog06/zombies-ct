@@ -57,6 +57,19 @@ Anderer Ordnername: `import.world-folder` in der config.yml oder `/zsetup import
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
 
+## Neu in 1.3
+
+- **Itemrahmen-Shops**: Die Rahmen des Erbauers (Rüstungen & Waffen in den Schaufenstern) sind jetzt echte Shops –
+  Rahmen oder Wand dahinter anklicken. Rahmen zeigen die passende Rüstung/Waffe, Schild direkt darüber.
+- **Aufzüge**: 3 Aufzüge im Einkaufszentrum (Eingang ⇄ Boutiquen, Tiefgarage ⇄ Lounge, Flutzone ⇄ Plaza). Tür oder
+  Rufknopf anklicken, wer davor steht, fährt mit. Ziel-Etage muss geöffnet sein. Eigene Maps: `/zsetup elevator`.
+- **Türschilder** stehen jetzt beidseitig *vor* der Tür statt in der Wand.
+- **2 Spieler**: weniger Gegner & Leben (`scaling` in der config), ab 3 Spielern normal.
+- **Lebendige Welt**: ferne Geräusche, Asche & Tropfen, Sirene zum Rundenstart, Gewitter bei Bossen,
+  Lichtflackern ohne Strom, Herzschlag bei wenig Leben, Blutspritzer, die letzten Gegner leuchten.
+- **Performance**: Pfadsuche gedrosselt, Seitenleiste/Tab/Ränge senden nur Änderungen, weniger Schadenszahlen.
+- Die Map aktualisiert sich beim Serverstart automatisch auf die neue Vorlage – kein neuer Import nötig.
+
 ## Karte & Ränge
 
 - **Karte** (Hotbar-Platz 5, auch schon in der Wartelobby): Grundriss des Stockwerks, auf dem du stehst,

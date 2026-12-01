@@ -834,120 +834,192 @@ shops:
     price: 200
     block: -262,6,-433
   shop5:
-    type: WEAPON
-    arg: schrotflinte
-    price: 400
-    block: -218,8,-446
-  shop6:
-    type: ARMOR
-    arg: gold_upper
-    price: 500
-    block: -232,8,-446
-  shop7:
     type: TEAM
     arg: ''
     price: 0
     block: -221,14,-466
-  shop8:
+  shop6:
     type: PERK
     arg: schnellfeuer
     price: 1000
     block: -227,9,-483
-  shop9:
-    type: ARMOR
-    arg: iron_lower
-    price: 700
-    block: -188,7,-462
-  shop10:
+  shop7:
     type: PERK
     arg: zaeheit
     price: 1000
     block: -204,14,-474
-  shop11:
-    type: WEAPON
-    arg: sturmgewehr
-    price: 500
-    block: -186,14,-470
-  shop12:
-    type: ARMOR
-    arg: iron_upper
-    price: 800
-    block: -182,14,-486
-  shop13:
-    type: WEAPON
-    arg: praezisionsgewehr
-    price: 1000
-    block: -260,14,-471
-  shop14:
-    type: ARMOR
-    arg: gold_lower
-    price: 400
-    block: -273,14,-478
-  shop15:
+  shop8:
     type: LUCKY
     arg: ''
     price: 1000
     block: -232,15,-512
-  shop16:
-    type: PERK
-    arg: tempo
-    price: 500
-    block: -251,16,-518
-  shop17:
+  shop9:
     type: POWER
     arg: ''
     price: 0
     block: -290,8,-522
-  shop18:
-    type: WEAPON
-    arg: raketenwerfer
-    price: 1000
-    block: -303,14,-481
-  shop19:
-    type: ARMOR
-    arg: diamond_upper
-    price: 1500
-    block: -286,6,-493
-  shop20:
+  shop10:
     type: PERK
     arg: extrawaffe
     price: 1500
-    block: -258,5,-497
-  shop21:
-    type: WEAPON
-    arg: wasserwerfer
-    price: 800
-    block: -269,6,-479
-  shop22:
+    block: -303,14,-481
+  shop11:
     type: PERK
     arg: flammenmunition
     price: 750
-    block: -249,7,-487
-  shop23:
+    block: -262,6,-490
+  shop12:
     type: PERK
     arg: frostmunition
     price: 1000
     block: -182,11,-519
-  shop24:
-    type: WEAPON
-    arg: frostkanone
-    price: 1200
-    block: -202,7,-517
-  shop25:
-    type: ARMOR
-    arg: diamond_lower
-    price: 1200
-    block: -195,14,-522
-  shop26:
+  shop13:
     type: ULTIMATE
     arg: ''
     price: 1500
     block: -184,22,-478
-  shop27:
+  shop14:
     type: WEAPON
     arg: blitzschleuder
     price: 1500
     block: -205,20,-492
+  shop15:
+    type: WEAPON
+    arg: schrotflinte
+    price: 400
+    block: -241,9,-443
+    frame: 1,0
+  shop16:
+    type: ARMOR
+    arg: gold_upper
+    price: 500
+    block: -215,9,-459
+    frame: 0,1
+  shop17:
+    type: PERK
+    arg: tempo
+    price: 500
+    block: -200,16,-452
+    frame: -1,0
+  shop18:
+    type: ARMOR
+    arg: iron_upper
+    price: 800
+    block: -197,15,-493
+    frame: 1,0
+  shop19:
+    type: WEAPON
+    arg: sturmgewehr
+    price: 500
+    block: -196,15,-481
+    frame: 0,1
+  shop20:
+    type: ARMOR
+    arg: gold_upper
+    price: 500
+    block: -271,15,-479
+    frame: 0,1
+  shop21:
+    type: WEAPON
+    arg: sturmgewehr
+    price: 500
+    block: -253,15,-483
+    frame: -1,0
+  shop22:
+    type: ARMOR
+    arg: iron_lower
+    price: 700
+    block: -250,16,-520
+    frame: 0,1
+  shop23:
+    type: ARMOR
+    arg: gold_lower
+    price: 400
+    block: -244,7,-518
+    frame: -1,0
+  shop24:
+    type: WEAPON
+    arg: raketenwerfer
+    price: 1000
+    block: -297,10,-518
+    frame: 0,1
+  shop25:
+    type: WEAPON
+    arg: giftpfeilrohr
+    price: 900
+    block: -257,15,-496
+    frame: 0,1
+  shop26:
+    type: WEAPON
+    arg: wasserwerfer
+    price: 800
+    block: -237,8,-491
+    frame: -1,0
+  shop27:
+    type: ARMOR
+    arg: diamond_lower
+    price: 1200
+    block: -226,9,-518
+    frame: 1,0
+  shop28:
+    type: WEAPON
+    arg: frostkanone
+    price: 1200
+    block: -191,15,-511
+    frame: 1,0
+  shop29:
+    type: WEAPON
+    arg: goldgraeber
+    price: 1200
+    block: -210,9,-503
+    frame: 0,-1
+  shop30:
+    type: WEAPON
+    arg: praezisionsgewehr
+    price: 1000
+    block: -181,22,-501
+    frame: 0,-1
+  shop31:
+    type: ARMOR
+    arg: diamond_upper
+    price: 1500
+    block: -195,23,-481
+    frame: 1,0
+elevators:
+  aufzug_west:
+    name: Aufzug West
+    stops:
+    - room: lobby
+      name: Lobby
+      door: -283,6,-443
+      stand: -281.50,6.00,-442.50,-90.0,0.0
+    - room: boutiquen
+      name: Boutiquen
+      door: -280,19,-435
+      stand: -280.50,19.00,-434.50,90.0,0.0
+  aufzug_garage:
+    name: Lastenaufzug
+    stops:
+    - room: garage
+      name: Tiefgarage
+      door: -283,7,-500
+      stand: -281.50,7.00,-499.50,-90.0,0.0
+    - room: lounge
+      name: Lounge
+      door: -251,15,-517
+      stand: -249.50,15.00,-516.50,-90.0,0.0
+  aufzug_ost:
+    name: Aufzug Ost
+    stops:
+    - room: flutzone
+      name: Überflutete Zone
+      door: -233,8,-512
+      stand: -233.50,8.00,-511.50,90.0,0.0
+    - room: plaza
+      name: Plaza
+      door: -212,21,-526
+      stand: -211.50,21.00,-526.50,180.0,0.0
+template-version: 2
 edits:
 - copy -245,10,-511 -245,10,-510
 - copy -245,9,-511 -245,9,-510
@@ -1062,27 +1134,28 @@ edits:
 - set -276,13,-442 minecraft:chiseled_stone_bricks
 - set -261,6,-443 minecraft:chiseled_stone_bricks
 - set -262,6,-433 minecraft:iron_block
-- set -218,8,-446 minecraft:iron_block
-- set -232,8,-446 minecraft:chiseled_stone_bricks
 - set -221,14,-466 minecraft:beacon
 - set -227,9,-483 minecraft:amethyst_block
-- set -188,7,-462 minecraft:chiseled_stone_bricks
 - set -204,14,-474 minecraft:amethyst_block
-- set -186,14,-470 minecraft:iron_block
-- set -182,14,-486 minecraft:chiseled_stone_bricks
-- set -260,14,-471 minecraft:iron_block
-- set -273,14,-478 minecraft:chiseled_stone_bricks
 - set -232,15,-512 minecraft:chest[facing=south]
-- set -251,16,-518 minecraft:amethyst_block
 - set -290,7,-522 minecraft:polished_blackstone
 - set -290,8,-522 minecraft:lever[face=floor,facing=north,powered=false]
-- set -303,14,-481 minecraft:iron_block
-- set -286,6,-493 minecraft:chiseled_stone_bricks
-- set -258,5,-497 minecraft:amethyst_block
-- set -269,6,-479 minecraft:iron_block
-- set -249,7,-487 minecraft:amethyst_block
+- set -303,14,-481 minecraft:amethyst_block
+- set -262,6,-490 minecraft:amethyst_block
 - set -182,11,-519 minecraft:amethyst_block
-- set -202,7,-517 minecraft:iron_block
-- set -195,14,-522 minecraft:chiseled_stone_bricks
 - set -184,22,-478 minecraft:anvil
 - set -205,20,-492 minecraft:iron_block
+- set -218,8,-446 minecraft:air
+- set -232,8,-446 minecraft:air
+- set -188,7,-462 minecraft:air
+- set -186,14,-470 minecraft:air
+- set -182,14,-486 minecraft:air
+- set -260,14,-471 minecraft:air
+- set -273,14,-478 minecraft:air
+- set -251,16,-518 minecraft:air
+- set -286,6,-493 minecraft:air
+- set -258,5,-497 minecraft:air
+- set -269,6,-479 minecraft:air
+- set -249,7,-487 minecraft:air
+- set -202,7,-517 minecraft:air
+- set -195,14,-522 minecraft:air

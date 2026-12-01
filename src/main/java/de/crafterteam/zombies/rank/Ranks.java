@@ -40,6 +40,12 @@ public final class Ranks implements Listener {
 
     private final ZombiesPlugin plugin;
     private final Set<UUID> networkPack = ConcurrentHashMap.newKeySet();
+    private final Map<String, String> applied = new ConcurrentHashMap<>();
+    private final Map<UUID, String> tabSig = new ConcurrentHashMap<>();
+
+    private String sig(Player p) {
+        return net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(prefix(p).append(suffix(p))) + weight(p);
+    }
     private LuckPermsHook lp;
 
     public Ranks(ZombiesPlugin plugin) {
@@ -146,11 +152,18 @@ public final class Ranks implements Listener {
             Component suf = suffix(p);
             TextColor color = nameColor(p);
             int weight = weight(p);
-            p.playerListName(pre.append(Component.text(p.getName(), color)).append(suf));
-            p.setPlayerListOrder(weight);
+            if (!sig(p).equals(tabSig.get(p.getUniqueId()))) {
+                tabSig.put(p.getUniqueId(), sig(p));
+                p.playerListName(pre.append(Component.text(p.getName(), color)).append(suf));
+                p.setPlayerListOrder(weight);
+            }
             String name = "z" + String.format("%03d", 999 - weight) + p.getUniqueId().toString().replace("-", "").substring(0, 12);
+            String sig = net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(pre.append(suf)) + color + weight;
             for (Scoreboard sb : boards) {
+                String key = System.identityHashCode(sb) + ":" + p.getUniqueId();
                 Team cur = sb.getEntryTeam(p.getName());
+                if (cur != null && cur.getName().equals(name) && sig.equals(applied.get(key))) continue;   // unverändert → nichts senden
+                applied.put(key, sig);
                 if (cur != null && !cur.getName().equals(name)) {
                     if (cur.getName().startsWith("z")) cur.removeEntry(p.getName());
                     else continue;   // fremdes Team – nicht anfassen
@@ -168,6 +181,8 @@ public final class Ranks implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         networkPack.remove(e.getPlayer().getUniqueId());
+        tabSig.remove(e.getPlayer().getUniqueId());
+        applied.keySet().removeIf(k -> k.endsWith(e.getPlayer().getUniqueId().toString()));
         Scoreboard main = Bukkit.getScoreboardManager().getMainScoreboard();
         Team t = main.getEntryTeam(e.getPlayer().getName());
         if (t != null && t.getName().startsWith("z")) {
