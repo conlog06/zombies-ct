@@ -12,6 +12,9 @@ import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -139,6 +142,8 @@ public final class Combat {
         p.setCooldown(w.material(), delay);
         Location eye = p.getEyeLocation();
         Vector dir = eye.getDirection();
+        boolean aiming = p.isSneaking() && plugin.getConfig().getBoolean("weapons.aim", true);
+        muzzle(p, eye, dir, w);
         switch (w.special()) {
             case ROCKET -> rocket(g, z, p, ws, eye, dir);
             case FLAME -> flame(g, z, p, ws, eye, dir);
@@ -147,7 +152,7 @@ public final class Combat {
                 int pellets = Math.max(1, w.pellets());
                 Map<LivingEntity, double[]> agg = new HashMap<>();
                 for (int i = 0; i < pellets; i++) {
-                    Vector d = spread(dir, w.spread());
+                    Vector d = spread(dir, w.spread() * (aiming ? (pellets > 1 ? 0.6 : 0.25) : 1.0));
                     for (Hit h : trace(g, p, eye, d, w.range(), w.pierce(ws.level), w.special() == Weapon.Special.FROST)) {
                         double[] v = agg.computeIfAbsent(h.entity, k -> new double[2]);
                         v[0] += w.damage(ws.level);
@@ -206,8 +211,7 @@ public final class Combat {
 
     private List<Hit> trace(Game g, Player p, Location eye, Vector dir, double range, int pierce, boolean frostTrail) {
         World w = eye.getWorld();
-        RayTraceResult block = w.rayTraceBlocks(eye, dir, range, FluidCollisionMode.NEVER, true);
-        double max = block == null ? range : block.getHitPosition().distance(eye.toVector());
+        double max = blockDistance(eye, dir, range);
         List<Hit> hits = new ArrayList<>();
         Set<Entity> done = new HashSet<>();
         for (int i = 0; i < Math.max(1, pierce); i++) {
@@ -235,9 +239,10 @@ public final class Combat {
 
     private void rocket(Game g, ZPlayer z, Player p, WeaponSlot ws, Location eye, Vector dir) {
         World w = eye.getWorld();
-        RayTraceResult r = w.rayTrace(eye, dir, ws.weapon.range(), FluidCollisionMode.NEVER, true, 0.3,
+        double max = blockDistance(eye, dir, ws.weapon.range());
+        RayTraceResult r = w.rayTraceEntities(eye, dir, max, 0.3,
                 e -> e instanceof LivingEntity && !(e instanceof Player) && g.horde.get(e) != null);
-        Location impact = r == null ? eye.clone().add(dir.clone().multiply(ws.weapon.range())) : r.getHitPosition().toLocation(w);
+        Location impact = r == null ? eye.clone().add(dir.clone().multiply(Math.max(0, max - 0.3))) : r.getHitPosition().toLocation(w);
         double len = impact.distance(eye);
         for (double d = 1; d < len; d += 0.7) w.spawnParticle(Particle.SMOKE, eye.clone().add(dir.clone().multiply(d)), 1, 0, 0, 0, 0);
         w.spawnParticle(Particle.EXPLOSION, impact, 2, 0.4, 0.4, 0.4);
@@ -334,5 +339,100 @@ public final class Combat {
             case "goldgraeber" -> world.playSound(l, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.6f, 1.2f);
             default -> world.playSound(l, Sound.ENTITY_IRON_GOLEM_HURT, 0.5f, 1.8f);
         }
+    }
+
+    // ── Verbesserungen: durchschießbare Blöcke, Zielen, Mündungsfeuer, Schadenszahlen ──
+
+    /** Glas, Gitter, Laub, Barrieren usw. halten Kugeln nicht auf. */
+    public static boolean shootThrough(org.bukkit.Material m) {
+        String n = m.name();
+        return m == org.bukkit.Material.BARRIER || m == org.bukkit.Material.IRON_BARS || m == org.bukkit.Material.LIGHT
+                || n.contains("GLASS") || n.endsWith("_LEAVES") || n.endsWith("_CARPET") || n.contains("CHAIN")
+                || n.endsWith("_SIGN") || n.endsWith("_BANNER") || n.equals("LADDER") || n.endsWith("VINE") || n.equals("COBWEB")
+                || n.endsWith("_BUTTON") || n.equals("LEVER") || n.endsWith("TORCH") || n.endsWith("LANTERN") || n.equals("SCAFFOLDING");
+    }
+
+    /** Entfernung bis zum ersten Block, der Kugeln stoppt. */
+    public double blockDistance(Location eye, Vector dir, double range) {
+        World w = eye.getWorld();
+        Location start = eye.clone();
+        double travelled = 0;
+        for (int i = 0; i < 10 && travelled < range; i++) {
+            RayTraceResult r = w.rayTraceBlocks(start, dir, range - travelled, FluidCollisionMode.NEVER, true);
+            if (r == null || r.getHitBlock() == null) return range;
+            Block b = r.getHitBlock();
+            double d = r.getHitPosition().distance(start.toVector());
+            if (!shootThrough(b.getType())) return travelled + d;
+            // hinter den Block springen
+            Location next = r.getHitPosition().toLocation(w);
+            double step = 0;
+            while (step < 1.8 && next.getBlock().equals(b)) {
+                next.add(dir.clone().multiply(0.1));
+                step += 0.1;
+            }
+            travelled += d + step;
+            start = next;
+        }
+        return Math.min(range, travelled);
+    }
+
+    /** Ducken = Zielen: Zoom (FOV) und weniger Streuung; das Präzisionsgewehr zoomt stärker. */
+    public void aimZoom(ZPlayer z, Player p) {
+        if (!plugin.getConfig().getBoolean("weapons.aim", true) || !p.isSneaking()) return;
+        WeaponSlot ws = z.slot(p.getInventory().getHeldItemSlot());
+        if (ws == null || !ws.weapon.usesAmmo()) return;
+        int amp = ws.weapon.id().equals("praezisionsgewehr") ? 4 : 1;
+        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 8, amp, true, false, false));
+    }
+
+    private void muzzle(Player p, Location eye, Vector dir, Weapon w) {
+        Vector right = dir.clone().crossProduct(new Vector(0, 1, 0));
+        if (right.lengthSquared() < 0.01) right = new Vector(1, 0, 0);
+        right.normalize();
+        Location m = eye.clone().add(dir.clone().multiply(1.1)).add(right.multiply(0.33)).add(0, -0.22, 0);
+        World world = eye.getWorld();
+        switch (w.special()) {
+            case FLAME -> {
+            }
+            case FROST -> world.spawnParticle(Particle.SNOWFLAKE, m, 3, 0.03, 0.03, 0.03, 0.01);
+            case ZAP -> world.spawnParticle(Particle.ELECTRIC_SPARK, m, 4, 0.05, 0.05, 0.05, 0.05);
+            case SOAK -> world.spawnParticle(Particle.SPLASH, m, 6, 0.05, 0.05, 0.05, 0.1);
+            default -> {
+                world.spawnParticle(Particle.SMALL_FLAME, m, 2, 0.02, 0.02, 0.02, 0.005);
+                world.spawnParticle(Particle.SMOKE, m, 2, 0.02, 0.02, 0.02, 0.01);
+            }
+        }
+    }
+
+    /** Schwebende Schadenszahl – nur der Schütze sieht sie. */
+    public void popup(Player p, Location at, double dmg, boolean head, boolean kill) {
+        if (!plugin.getConfig().getBoolean("weapons.damage-numbers", true)) return;
+        String n = dmg >= 10 ? String.valueOf((int) Math.round(dmg)) : String.format(java.util.Locale.GERMANY, "%.1f", dmg);
+        String text = kill ? "<blood><b>☠ " + n : head ? "<acc><b>✦ " + n : "<txt>" + n;
+        Location l = at.clone().add((Math.random() - 0.5) * 0.5, 0.2 + Math.random() * 0.3, (Math.random() - 0.5) * 0.5);
+        TextDisplay t = l.getWorld().spawn(l, TextDisplay.class, e -> {
+            e.text(Msg.mm(text));
+            e.setBillboard(Display.Billboard.CENTER);
+            e.setPersistent(false);
+            e.setVisibleByDefault(false);
+            e.setShadowed(true);
+            e.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            e.setTeleportDuration(2);
+        });
+        p.showEntity(plugin, t);
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int i;
+
+            @Override
+            public void run() {
+                if (++i > 12 || !t.isValid()) {
+                    t.remove();
+                    cancel();
+                    return;
+                }
+                t.teleport(t.getLocation().add(0, 0.07, 0));
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+        if (kill) p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.45f, 0.7f);
     }
 }

@@ -118,7 +118,7 @@ public final class Game {
     private boolean power;
     private int round, countdown, dragonPrice, dropsThisRound;
     private long nextRoundAt, startedAt, instaKillUntil, doubleGoldUntil;
-    private boolean bonusGoldUsed, won;
+    private boolean bonusGoldUsed, won, forced;
     private BukkitTask task;
     private int tickCount;
     private final Scoreboard board;
@@ -176,6 +176,11 @@ public final class Game {
 
     public int maxPlayers() {
         return map.maxPlayers;
+    }
+
+    /** Mindestens game.min-players (Standard 2) – auch wenn die Map weniger erlaubt. */
+    public int minPlayers() {
+        return Math.min(map.maxPlayers, Math.max(map.minPlayers, plugin.getConfig().getInt("game.min-players", 2)));
     }
 
     public ZPlayer zp(Player p) {
@@ -370,7 +375,7 @@ public final class Game {
         p.showBossBar(bar);
         giveLobbyItems(p);
         broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>ist beigetreten <dim>(" + players.size() + "/" + map.maxPlayers + ")");
-        if (state == State.WAITING && players.size() >= map.minPlayers) startCountdown();
+        if (state == State.WAITING && players.size() >= minPlayers()) startCountdown();
         if (state == State.COUNTDOWN && players.size() >= map.maxPlayers && countdown > 10) countdown = 10;
         return true;
     }
@@ -386,7 +391,7 @@ public final class Game {
         if (state == State.RUNNING) {
             plugin.stats().record(z, round, false, false);
             if (alivePlayers().isEmpty()) end(false);
-        } else if (state == State.COUNTDOWN && players.size() < map.minPlayers) {
+        } else if (state == State.COUNTDOWN && players.size() < minPlayers() && !forced) {
             state = State.WAITING;
             broadcast("<bad>Zu wenige Spieler – Countdown abgebrochen.");
         }
@@ -426,14 +431,22 @@ public final class Game {
         countdown = plugin.getConfig().getInt("game.countdown", 20);
     }
 
+    /** Admin-Start (/zombies start) – auch unter der Mindestspielerzahl, z. B. zum Testen. */
     public void forceStart() {
-        if (state == State.WAITING || state == State.COUNTDOWN) {
+        if ((state == State.WAITING || state == State.COUNTDOWN) && !players.isEmpty()) {
+            forced = true;
             state = State.COUNTDOWN;
             countdown = Math.min(countdown <= 0 ? 5 : countdown, 5);
         }
     }
 
     private void start() {
+        if (players.size() < minPlayers() && !forced) {
+            state = State.WAITING;
+            broadcast("<bad>Zu wenige Spieler – es geht erst ab " + minPlayers() + " Spielern los.");
+            return;
+        }
+        forced = false;
         state = State.RUNNING;
         startedAt = System.currentTimeMillis();
         resetMap();
@@ -543,6 +556,7 @@ public final class Game {
         players.clear();
         resetMap();
         state = State.WAITING;
+        forced = false;
         bar.name(Component.empty());
         for (Player p : list) plugin.network().afterGame(p);
         plugin.games().changed();
@@ -569,7 +583,7 @@ public final class Game {
             case WAITING -> {
                 if (tickCount % 4 == 0) for (ZPlayer z : players.values()) {
                     Player p = z.player();
-                    if (p != null) p.sendActionBar(Msg.mm("<mut>Warte auf Spieler <dim>(<txt>" + players.size() + "/" + map.minPlayers + "<dim>)"));
+                    if (p != null) p.sendActionBar(Msg.mm("<mut>Warte auf Spieler <dim>(<txt>" + players.size() + "/" + minPlayers() + "<dim>) <mut>– Start ab <txt>" + minPlayers() + " Spielern"));
                 }
             }
             case COUNTDOWN -> {
@@ -619,6 +633,7 @@ public final class Game {
             }
             if (z.state != ZPlayer.State.ALIVE) continue;
             if (z.perks.contains(Perk.TEMPO)) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 0, true, false, true));
+            plugin.combat().aimZoom(z, p);
             // Fenster reparieren
             if (p.isSneaking()) repair(z, p);
             else repairProgress.remove(z.id);
@@ -1307,10 +1322,11 @@ public final class Game {
             lines.add("<mut>Zeit: <txt>" + String.format("%d:%02d", secs / 60, secs % 60));
         } else {
             lines.add("<mut>Thema: <txt>" + theme.name);
-            lines.add("<mut>Spieler: <txt>" + players.size() + "/" + map.maxPlayers);
+            lines.add("<mut>Spieler: <txt>" + players.size() + "/" + map.maxPlayers + " <dim>(ab " + minPlayers() + ")");
             lines.add("<mut>Schwierigkeit: " + difficulty.color + difficulty.display);
             lines.add("");
-            lines.add(state == State.COUNTDOWN ? "<mut>Start in <pri>" + countdown + "s" : "<mut>Warte auf Spieler…");
+            lines.add(state == State.COUNTDOWN ? "<mut>Start in <pri>" + countdown + "s"
+                    : "<mut>Noch <txt>" + Math.max(0, minPlayers() - players.size()) + " <mut>Spieler fehlen");
         }
         lines.add("");
         lines.add(plugin.getConfig().getString("scoreboard.footer", "<pri>crafterteam.de"));

@@ -14,8 +14,34 @@ Gekoppelt an das [LobbySystem](https://github.com/conlog06/lobbysystem-claude) u
 
 Zum Testen: `/zombies start` (Countdown verkürzen), `/zombies gold 10000`.
 
+## Map „Einkaufszentrum“ (fertig eingerichtet)
+
+Großes Einkaufszentrum mit **10 Räumen, 15 Türen und 43 Fenstern** (Original-Bau: NecroAestasia, 2017 als
+Download veröffentlicht). Alles ist vorkonfiguriert – Räume, Türpreise, Fenster mit Spawn-Punkten, 27 Shops:
+
+| Raum | Inhalt |
+|---|---|
+| Eingangshalle (Start) | Leder-Rüstung, Pistolen-Munition, Schnellbelebung |
+| Lobby | Schrotflinte, Gold-Helm & Brustpanzer |
+| Atrium | Team-Maschine, Schnellfeuer, Eisen-Hose & Stiefel |
+| Cafeteria | Sturmgewehr, Eisen-Helm & Brustpanzer, Zähigkeit |
+| Boutiquen | Präzisionsgewehr, Gold-Hose & Stiefel |
+| Lounge | Glückskiste, Tempo |
+| Tiefgarage | **Stromschalter**, Raketenwerfer, Diamant-Oberteil, Extrawaffe |
+| Überflutete Zone | Wasserwerfer, Flammenmunition |
+| Plaza | Frostkanone, Diamant-Unterteil, Frostmunition |
+| Dachterrasse | **Ultimate-Maschine**, Blitzschleuder |
+
+Verbesserungen gegenüber dem Original: Türen sind jetzt wirklich geschlossen (die offenen Durchgänge in den
+Türrahmen werden zugemacht und verschwinden beim Kauf komplett), die Bau-Hilfsschilder sind durch schwebende
+Anzeigen ersetzt, Shops stehen auf eigenen Sockeln.
+
+**Einrichten:** Ordner `Zombies_Map_NecroAestasia` (aus der ZIP) in den Server-Ordner legen, dann
+`/zsetup import einkaufszentrum` – die alte 1.12-Welt wird automatisch konvertiert und eingerichtet.
+
 ## Spielablauf
 
+- Eine Partie startet erst ab **2 Spielern** (`game.min-players`; Admins können mit `/zombies start` trotzdem starten).
 - Start mit **Kampfmesser** & **Pistole**. Gold gibt es pro Treffer (Kopfschuss ×1,5) und fürs Reparieren von Fenstern.
 - **Rechtsklick** schießt, **Linksklick** lädt nach. Ducken am Fenster repariert, Ducken neben Mitspielern am Boden belebt.
 - Türen öffnen Räume (und damit neue Fenster), der **Stromschalter** aktiviert Perks & die Ultimate-Maschine.
@@ -24,6 +50,13 @@ Zum Testen: `/zombies start` (Countdown verkürzen), `/zombies gold 10000`.
 - **Power-Ups**: Sofort-Tod, Volle Munition, Doppeltes Gold, Zimmermann, Goldregen.
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
+
+## Waffen-Gefühl
+
+- **Ducken = Zielen**: Zoom und deutlich weniger Streuung (Präzisionsgewehr mit starkem Zoom).
+- **Schadenszahlen** schweben über getroffenen Gegnern (Kopfschuss ✦, Kill ☠) – nur der Schütze sieht sie.
+- Mündungsfeuer je Waffe (Funken, Schnee, Blitze, Wasser).
+- Kugeln fliegen durch Glas, Gitter, Laub, Teppich und unsichtbare Barrieren.
 
 ## Themen & Gegner (`mobs.yml`)
 
@@ -40,7 +73,8 @@ Das Plugin bringt ein eigenes Ressourcenpaket mit (`src/main/resources/pack/Zomb
 (`resourcepack.self-host.public-host` + Port eintragen) – oder per `resourcepack.url`. Es wird **zusätzlich** zum
 Netzwerk-Pack geladen und ersetzt nichts.
 
-- **Waffen**: 13 eigene Modelle + grün-glänzende „Ultimativ“-Varianten (Item-Model-Komponente).
+- **Waffen**: 12 echte **3D-Modelle** (aus Quadern gebaut, leuchtende Teile) + grün leuchtende „Ultimativ“-Varianten,
+  Vorschau: `tools/weapons_preview.png`.
 - **Gegner-Skins**: Jeder menschenähnliche Gegner trägt unsichtbare Träger-Items mit eigenem *Equipment-Asset* –
   dadurch bekommt jeder Typ einen kompletten eigenen Körper-Skin (Kopf, Körper, Arme, Beine). Wölfe bekommen einen eigenen Panzer-Skin.
 - Neu erzeugen: `python3 tools/generate_pack.py` (Pillow nötig). Eigene Skins: PNG unter

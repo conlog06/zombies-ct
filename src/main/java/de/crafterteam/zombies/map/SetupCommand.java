@@ -35,7 +35,7 @@ import java.util.UUID;
 public final class SetupCommand implements TabExecutor, Listener {
 
     private static final List<String> SUBS = List.of("wand", "create", "generate", "select", "list", "info", "setspawn", "display",
-            "room", "startroom", "door", "window", "windowinside", "shop", "remove", "rounds", "players", "tp", "save", "reload", "delete");
+            "room", "startroom", "door", "window", "windowinside", "shop", "remove", "rounds", "players", "tp", "save", "reload", "delete", "import");
 
     private final ZombiesPlugin plugin;
     private final Map<UUID, String> selected = new HashMap<>();
@@ -127,6 +127,48 @@ public final class SetupCommand implements TabExecutor, Listener {
                 p.teleport(m.spawn());
                 Msg.send(p, "<ok>Demo-Map <txt>" + m.id + "</txt> gebaut: 4 Räume, " + m.doors.size() + " Türen, " + m.windows.size()
                         + " Fenster, " + m.shops.size() + " Shops. <mut>/zsetup reload zum Spielen.");
+            }
+            case "import" -> {
+                if (a.length < 2 || !MapImporter.TEMPLATES.contains(a[1].toLowerCase())) {
+                    Msg.send(p, "<mut>/zsetup import <vorlage> [weltordner] <dim>– Vorlagen: " + String.join(", ", MapImporter.TEMPLATES));
+                    p.sendMessage(Msg.mm(" <mut>Einkaufszentrum: Weltordner <txt>Zombies_Map_NecroAestasia</txt> in den Server-Ordner legen."));
+                    return true;
+                }
+                String id = a[1].toLowerCase();
+                String worldName = a.length > 2 ? a[2] : "Zombies_Map_NecroAestasia";
+                org.bukkit.configuration.file.YamlConfiguration tpl = MapImporter.template(plugin, id);
+                if (tpl == null) {
+                    Msg.send(p, "<bad>Vorlage fehlt im Plugin.");
+                    return true;
+                }
+                World w = org.bukkit.Bukkit.getWorld(worldName);
+                if (w == null) {
+                    if (!new java.io.File(org.bukkit.Bukkit.getWorldContainer(), worldName).isDirectory()) {
+                        Msg.send(p, "<bad>Weltordner <txt>" + Msg.esc(worldName) + "</txt> nicht gefunden. <mut>Lege ihn in den Server-Ordner (neben world/).");
+                        return true;
+                    }
+                    Msg.send(p, "<mut>Lade & konvertiere Welt " + Msg.esc(worldName) + " … <dim>(alte Welten brauchen beim ersten Mal etwas)");
+                    w = new org.bukkit.WorldCreator(worldName).createWorld();
+                    if (w == null) {
+                        Msg.send(p, "<bad>Welt konnte nicht geladen werden.");
+                        return true;
+                    }
+                }
+                if (plugin.maps().get(id) != null && !(a.length > 3 && a[3].equalsIgnoreCase("neu"))) {
+                    Msg.send(p, "<bad>Map " + id + " ist schon eingerichtet. <mut>Neu importieren: /zsetup import " + id + " " + worldName + " neu");
+                    return true;
+                }
+                int edits = MapImporter.applyEdits(w, tpl.getStringList("edits"));
+                ZMap m = MapImporter.build(id, tpl, w);
+                w.save();
+                plugin.maps().add(m);
+                plugin.maps().save(m);
+                selected.put(p.getUniqueId(), m.id);
+                Msg.send(p, "<ok>Map <txt>" + Msg.esc(m.display) + "</txt> importiert: " + m.rooms.size() + " Räume, " + m.doors.size() + " Türen, "
+                        + m.windows.size() + " Fenster, " + m.shops.size() + " Shops <dim>(" + edits + " Bau-Änderungen)");
+                plugin.reloadAll();
+                if (m.spawn() != null) p.teleport(m.spawn());
+                Msg.send(p, m.playable() ? "<ok>Spielbereit! <mut>/zombies join " + m.id : "<bad>Noch nicht spielbar: " + Msg.esc(m.problems()));
             }
             case "select" -> {
                 if (a.length < 2 || plugin.maps().get(a[1]) == null) {
@@ -388,6 +430,7 @@ public final class SetupCommand implements TabExecutor, Listener {
     private void help(Player p) {
         Msg.send(p, "<txt><b>Map-Einrichtung</b>");
         String[][] h = {
+                {"import einkaufszentrum [weltordner]", "fertige Map übernehmen"},
                 {"generate <id> <thema>", "Demo-Map automatisch bauen"},
                 {"create <id> <thema>", "eigene Map in dieser Welt anlegen"},
                 {"select <id> · list · info · tp", "Maps verwalten"},
@@ -407,6 +450,7 @@ public final class SetupCommand implements TabExecutor, Listener {
     public List<String> onTabComplete(@NotNull CommandSender s, @NotNull Command c, @NotNull String l, String @NotNull [] a) {
         if (a.length == 1) return filter(SUBS, a[0]);
         String sub = a[0].toLowerCase();
+        if (a.length == 2 && sub.equals("import")) return filter(new ArrayList<>(MapImporter.TEMPLATES), a[1]);
         if (a.length == 2 && List.of("select", "tp", "delete").contains(sub))
             return filter(plugin.maps().all().stream().map(m -> m.id).toList(), a[1]);
         if (a.length == 3 && List.of("create", "generate").contains(sub))

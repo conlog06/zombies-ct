@@ -58,6 +58,7 @@ resourcepack:
 
 # ── Spiel ────────────────────────────────────────────────────────
 game:
+  min-players: 2           # Partie startet erst ab so vielen Spielern (/zombies start überspringt das)
   countdown: 20
   first-round-delay: 10
   round-break: 10
@@ -82,6 +83,10 @@ game:
   ultimate-needs-power: true
   lucky-pool: [sturmgewehr, schrotflinte, praezisionsgewehr, raketenwerfer, flammenwerfer, blitzschleuder,
                frostkanone, giftpfeilrohr, wasserwerfer, goldgraeber, schockfaust]
+
+weapons:
+  aim: true                # Ducken = Zielen (Zoom, weniger Streuung)
+  damage-numbers: true     # schwebende Schadenszahlen (nur für den Schützen)
 
 prices:
   ultimate: 1500

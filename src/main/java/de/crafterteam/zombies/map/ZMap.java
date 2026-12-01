@@ -30,7 +30,7 @@ public final class ZMap {
     public String spawn;
     public String startRoom = "start";
     public int maxRounds = 0;              // 0 = vom Thema
-    public int minPlayers = 1, maxPlayers = 4;
+    public int minPlayers = 2, maxPlayers = 4;
     public final Map<String, Room> rooms = new LinkedHashMap<>();
     public final Map<String, Door> doors = new LinkedHashMap<>();
     public final Map<String, Window> windows = new LinkedHashMap<>();
@@ -202,7 +202,7 @@ public final class ZMap {
         m.spawn = y.getString("spawn");
         m.startRoom = y.getString("start-room", "start");
         m.maxRounds = y.getInt("max-rounds", 0);
-        m.minPlayers = y.getInt("min-players", 1);
+        m.minPlayers = y.getInt("min-players", 2);
         m.maxPlayers = y.getInt("max-players", 4);
         ConfigurationSection rs = y.getConfigurationSection("rooms");
         if (rs != null) for (String k : rs.getKeys(false)) m.rooms.put(k, new Room(k, rs.getString(k, k)));

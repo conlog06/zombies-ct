@@ -515,14 +515,194 @@ def wolf_skin(seed):
     return im
 
 
+
+# ════════════════════════════════════════════════════════════════ 3D-Waffen
+# Jede Waffe aus Quadern (Lauf zeigt nach +x, Griff um x≈7). Farben kommen aus einer 16×16-Palette.
+
+PAL_SLOTS = ["metal", "dark", "body", "body2", "grip", "accent", "glow", "wood", "light", "extra"]
+
+
+def palette_tex(pal, seed):
+    rng = random.Random(seed)
+    im = img()
+    for k, name in enumerate(PAL_SLOTS):
+        base = pal.get(name, (255, 0, 255, 255))
+        u, v = (k % 4) * 4, (k // 4) * 4
+        for yy in range(4):
+            for xx in range(4):
+                im.putpixel((u + xx, v + yy), shade(base, 1 + rng.uniform(-0.07, 0.07)))
+    return im
+
+
+def uv(slot):
+    k = PAL_SLOTS.index(slot)
+    u, v = (k % 4) * 4, (k // 4) * 4
+    return [u + 0.5, v + 0.5, u + 3.5, v + 3.5]
+
+
+def el(frm, to, slot, rot=None, glow=False):
+    e = {"from": frm, "to": to, "faces": {f: {"uv": uv(slot), "texture": "#0"} for f in ("north", "east", "south", "west", "up", "down")}}
+    if rot:
+        e["rotation"] = {"angle": rot[0], "axis": rot[1], "origin": rot[2]}
+    if glow:
+        e["light_emission"] = 12
+    return e
+
+
+def c(x0, y0, x1, y1, w=1.0):
+    """Quader mittig auf z=8 mit Breite w."""
+    return [x0, y0, 8 - w / 2], [x1, y1, 8 + w / 2]
+
+
+def boxes(spec):
+    out = []
+    for b in spec:
+        (x0, y0, x1, y1, w, slot), opt = b[:6], (b[6] if len(b) > 6 else {})
+        f, t = c(x0, y0, x1, y1, w)
+        out.append(el(f, t, slot, opt.get("rot"), opt.get("glow", False)))
+    return out
+
+
+G_GRIP = {"rot": (22.5, "z", [7, 4, 8])}
+GUNS3D = {
+    "pistole": dict(pal=dict(metal=(70, 72, 80, 255), dark=(35, 36, 42, 255), body=(95, 98, 108, 255), grip=(60, 45, 35, 255),
+                             accent=(200, 170, 80, 255)), spec=[
+        (4, 7, 15, 9.5, 2, "body"), (4, 9.5, 15, 10.2, 1.6, "dark"), (15, 7.8, 16, 9.2, 1.2, "metal"),
+        (5.5, 2, 8.5, 7, 1.8, "grip", G_GRIP), (8.5, 5.5, 10.5, 6.2, 0.8, "dark"), (10.5, 5.5, 11.1, 7, 0.8, "dark"),
+        (5, 8.2, 14, 8.6, 2.1, "accent"), (14, 10.2, 14.6, 10.9, 0.6, "dark")]),
+    "sturmgewehr": dict(pal=dict(metal=(60, 62, 70, 255), dark=(32, 33, 38, 255), body=(110, 92, 60, 255), body2=(85, 70, 45, 255),
+                                 grip=(50, 40, 30, 255), accent=(220, 180, 60, 255)), spec=[
+        (-4, 6, 2, 10, 1.8, "body2"), (2, 7.5, 14, 11, 2.2, "body"), (14, 8.5, 22, 9.8, 1.2, "metal"), (20, 8, 22.5, 10.2, 1.6, "dark"),
+        (6, 3, 8.5, 7.5, 1.8, "grip", G_GRIP), (9.5, 3.5, 12, 7.5, 1.6, "dark", {"rot": (-22.5, "z", [10, 7, 8])}),
+        (4, 11, 12, 11.6, 1.2, "dark"), (3, 9.2, 13.5, 9.8, 2.3, "accent"), (14, 10, 18, 10.8, 1.6, "body2")]),
+    "schrotflinte": dict(pal=dict(metal=(80, 82, 90, 255), dark=(30, 30, 34, 255), body=(130, 80, 40, 255), wood=(150, 95, 50, 255),
+                                  grip=(110, 70, 35, 255), accent=(210, 210, 210, 255)), spec=[
+        (-5, 5.5, 3, 9.5, 2, "wood", {"rot": (-22.5, "z", [3, 8, 8])}), (3, 7, 11, 10.5, 2.2, "body"),
+        (11, 8.8, 23, 10.4, 1.5, "metal"), (11, 7.2, 21, 8.6, 1.4, "metal"), (12, 6.8, 18, 8, 2, "wood"),
+        (6, 3, 8.5, 7.2, 1.8, "grip", G_GRIP), (21.5, 8.6, 23, 10.6, 1.8, "dark"), (4, 10.5, 10, 11, 1.4, "accent")]),
+    "praezisionsgewehr": dict(pal=dict(metal=(55, 60, 55, 255), dark=(25, 28, 25, 255), body=(70, 82, 64, 255), body2=(50, 60, 46, 255),
+                                       grip=(40, 46, 36, 255), accent=(160, 220, 255, 255), glow=(160, 220, 255, 255)), spec=[
+        (-6, 5.5, 2, 9.5, 1.8, "body2"), (2, 7.5, 13, 10.5, 2, "body"), (13, 8.6, 25, 9.6, 1, "metal"), (24, 8.2, 26, 10, 1.4, "dark"),
+        (6, 3, 8.5, 7.5, 1.8, "grip", G_GRIP), (4, 11.5, 12, 13.5, 1.6, "dark"), (3, 11.8, 4, 13.2, 1.8, "dark"),
+        (12, 11.7, 12.6, 13.3, 1.2, "glow", {"glow": True}), (6, 10.5, 7, 11.5, 0.8, "dark"), (9, 10.5, 10, 11.5, 0.8, "dark"),
+        (14, 6, 15, 8.6, 0.6, "dark"), (17, 6, 18, 8.6, 0.6, "dark")]),
+    "raketenwerfer": dict(pal=dict(metal=(60, 62, 66, 255), dark=(35, 35, 38, 255), body=(85, 110, 70, 255), body2=(65, 85, 55, 255),
+                                   grip=(45, 45, 48, 255), accent=(240, 200, 60, 255), extra=(230, 80, 40, 255)), spec=[
+        (-4, 8, 22, 12, 3.5, "body"), (-5, 7.5, -3, 12.5, 4, "dark"), (21, 7.5, 23, 12.5, 4, "dark"),
+        (22.5, 9, 23.5, 11, 2, "extra"), (6, 3.5, 8.5, 8, 1.8, "grip", G_GRIP), (12, 4, 14, 8, 1.6, "grip"),
+        (3, 12, 9, 13.5, 1.2, "dark"), (0, 9.6, 20, 10.4, 3.7, "accent")]),
+    "flammenwerfer": dict(pal=dict(metal=(80, 70, 65, 255), dark=(40, 32, 30, 255), body=(170, 55, 40, 255), body2=(130, 40, 30, 255),
+                                   grip=(55, 45, 40, 255), accent=(255, 170, 40, 255), glow=(255, 140, 30, 255)), spec=[
+        (1, 7.5, 13, 10.5, 2.4, "body"), (13, 8, 20, 10, 1.6, "metal"), (20, 7.6, 22, 10.4, 2.2, "dark"),
+        (20.5, 8.2, 21.5, 9.8, 2.4, "glow", {"glow": True}), (6, 3, 8.5, 7.5, 1.8, "grip", G_GRIP),
+        (1, 1.5, 6, 7.5, 3, "body2"), (2, 7.5, 5, 8, 1, "metal"), (3, 10.5, 11, 11.2, 1.4, "accent")]),
+    "blitzschleuder": dict(pal=dict(metal=(70, 80, 110, 255), dark=(30, 34, 50, 255), body=(60, 80, 150, 255), body2=(45, 60, 120, 255),
+                                    grip=(40, 45, 60, 255), accent=(140, 230, 255, 255), glow=(170, 240, 255, 255)), spec=[
+        (2, 7, 13, 11, 2.6, "body"), (13, 8, 17, 10, 1.4, "metal"), (17, 6.5, 18, 11.5, 3, "dark"), (18, 7, 21, 7.6, 0.8, "glow", {"glow": True}),
+        (18, 10.4, 21, 11, 0.8, "glow", {"glow": True}), (19, 8.6, 20.5, 9.4, 0.8, "glow", {"glow": True}),
+        (6, 3, 8.5, 7, 1.8, "grip", G_GRIP), (4, 11, 11, 12.2, 1.6, "accent"), (5, 12.2, 10, 12.8, 1, "glow", {"glow": True})]),
+    "frostkanone": dict(pal=dict(metal=(120, 150, 180, 255), dark=(50, 70, 90, 255), body=(80, 150, 200, 255), body2=(60, 120, 170, 255),
+                                 grip=(50, 60, 75, 255), accent=(220, 250, 255, 255), glow=(200, 245, 255, 255)), spec=[
+        (1, 7, 14, 11.5, 3, "body"), (14, 7.5, 20, 11, 2.6, "body2"), (20, 7, 21.5, 11.5, 3.2, "dark"),
+        (21.5, 8, 22.5, 10.5, 2, "glow", {"glow": True}), (6, 3, 8.5, 7, 1.8, "grip", G_GRIP),
+        (3, 11.5, 12, 12.5, 2, "accent"), (5, 12.5, 7, 14, 1.2, "glow", {"glow": True}), (9, 12.5, 11, 13.5, 1.2, "glow", {"glow": True})]),
+    "giftpfeilrohr": dict(pal=dict(metal=(90, 80, 60, 255), dark=(60, 40, 25, 255), body=(120, 150, 60, 255), wood=(90, 110, 45, 255),
+                                   grip=(70, 55, 35, 255), accent=(170, 60, 200, 255), glow=(190, 80, 220, 255)), spec=[
+        (-4, 8, 24, 9.6, 1.6, "body"), (2, 7.6, 3, 10, 2, "dark"), (9, 7.6, 10, 10, 2, "dark"), (16, 7.6, 17, 10, 2, "dark"),
+        (23.5, 8.2, 25, 9.4, 1, "glow", {"glow": True}), (6, 3.5, 8.5, 8, 1.6, "grip", G_GRIP), (-4, 7.8, -2, 9.8, 2, "accent")]),
+    "wasserwerfer": dict(pal=dict(metal=(200, 200, 210, 255), dark=(40, 60, 120, 255), body=(60, 130, 220, 255), body2=(250, 200, 50, 255),
+                                  grip=(250, 200, 50, 255), accent=(255, 90, 90, 255), glow=(120, 200, 255, 255)), spec=[
+        (2, 7, 14, 11, 2.6, "body"), (14, 8.2, 20, 9.8, 1.2, "metal"), (19.5, 7.8, 21, 10.2, 1.6, "accent"),
+        (4, 11, 10, 15, 3, "glow"), (5, 15, 9, 15.6, 1.4, "body2"), (6, 3, 8.5, 7, 1.8, "grip", G_GRIP),
+        (9.5, 4, 11.5, 7, 1.6, "body2", {"rot": (-22.5, "z", [10, 7, 8])})]),
+    "goldgraeber": dict(pal=dict(metal=(230, 200, 90, 255), dark=(120, 90, 30, 255), body=(210, 165, 40, 255), body2=(180, 135, 30, 255),
+                                 grip=(100, 70, 30, 255), accent=(255, 245, 170, 255), glow=(255, 230, 120, 255)), spec=[
+        (-3, 6, 2, 10, 1.8, "body2"), (2, 7.5, 13, 11, 2.2, "body"), (13, 8.4, 20, 10, 1.4, "metal"), (19.5, 7.6, 21.5, 10.8, 2.6, "dark"),
+        (20, 8, 21, 10.4, 2.8, "glow", {"glow": True}), (6, 3, 8.5, 7.5, 1.8, "grip", G_GRIP), (4, 11, 11, 11.8, 1.6, "accent")]),
+    "schockfaust": dict(pal=dict(metal=(120, 120, 130, 255), dark=(50, 50, 56, 255), body=(190, 50, 50, 255), body2=(150, 35, 35, 255),
+                                 grip=(60, 40, 30, 255), accent=(255, 220, 80, 255), glow=(255, 240, 150, 255)), spec=[
+        (8, 4, 17, 13, 6, "body"), (17, 4.5, 18, 12.5, 5, "body2"), (9, 13, 16, 14, 4, "metal"),
+        (11, 13, 12, 14.5, 4.2, "dark"), (14, 13, 15, 14.5, 4.2, "dark"), (2, 6, 8, 11, 3.5, "metal"),
+        (17.5, 7, 18.5, 10, 3, "glow", {"glow": True}), (-2, 7, 2, 10, 2.5, "grip")]),
+}
+
+GUN3D_DISPLAY = {
+    "thirdperson_righthand": {"rotation": [0, -90, 0], "translation": [0, 1.5, -1.5], "scale": [0.68, 0.68, 0.68]},
+    "thirdperson_lefthand": {"rotation": [0, 90, 0], "translation": [0, 1.5, -1.5], "scale": [0.68, 0.68, 0.68]},
+    "firstperson_righthand": {"rotation": [0, -95, 3], "translation": [1.5, 2.5, -1], "scale": [0.6, 0.6, 0.6]},
+    "firstperson_lefthand": {"rotation": [0, 95, -3], "translation": [1.5, 2.5, -1], "scale": [0.6, 0.6, 0.6]},
+    "gui": {"rotation": [15, -25, 0], "translation": [0, 0, 0], "scale": [0.55, 0.55, 0.55]},
+    "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.4, 0.4, 0.4]},
+    "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [0.6, 0.6, 0.6]},
+    "head": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [0.8, 0.8, 0.8]},
+}
+
+ULT_TINT = {"accent": (90, 240, 120, 255), "glow": (120, 255, 150, 255)}
+
+
+def add_gun3d(name, spec, ult):
+    pal = dict(spec["pal"])
+    if ult:
+        pal.update(ULT_TINT)
+        pal["body"] = shade(pal.get("body", (128, 128, 128, 255)), 1.12)
+    tex = f"{name}_ult" if ult else name
+    put_png(f"assets/{NS}/textures/item/3d/{tex}.png", palette_tex(pal, hash(tex) % 1000))
+    elements = boxes(spec["spec"])
+    if ult:  # Akzente leuchten bei der Ultimativ-Variante
+        for e in elements:
+            if e["faces"]["north"]["uv"] == uv("accent"):
+                e["light_emission"] = 10
+    model = {"textures": {"0": f"{NS}:item/3d/{tex}", "particle": f"{NS}:item/3d/{tex}"},
+             "elements": elements, "display": GUN3D_DISPLAY}
+    put_json(f"assets/{NS}/models/item/{tex}.json", model)
+    put_json(f"assets/{NS}/items/{tex}.json", {"model": {"type": "minecraft:model", "model": f"{NS}:item/{tex}"}})
+    # flaches Icon fürs Inventar bleibt erhalten (Vorschau-Datei)
+    return elements
+
+
+def preview_3d(name, elements, ult):
+    """Seitenansicht (für die README/Kontrolle)."""
+    pal = dict(GUNS3D[name]["pal"])
+    if ult:
+        pal.update(ULT_TINT)
+    S = 6
+    im = Image.new("RGBA", (40 * S, 24 * S), (40, 40, 48, 255))
+    d = ImageDraw.Draw(im)
+    for e in sorted(elements, key=lambda e: e["to"][2]):
+        slot = PAL_SLOTS[[uv(s) for s in PAL_SLOTS].index(e["faces"]["north"]["uv"])]
+        col = pal.get(slot, (255, 0, 255, 255))
+        x0, y0 = e["from"][0] + 8, e["from"][1]
+        x1, y1 = e["to"][0] + 8, e["to"][1]
+        if "rotation" in e:
+            import math
+            a = math.radians(e["rotation"]["angle"])
+            ox, oy = e["rotation"]["origin"][0] + 8, e["rotation"]["origin"][1]
+            pts = []
+            for px_, py_ in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+                dx, dy = px_ - ox, py_ - oy
+                pts.append(((ox + dx * math.cos(a) - dy * math.sin(a)) * S, (24 - (oy + dx * math.sin(a) + dy * math.cos(a))) * S))
+            d.polygon(pts, fill=col, outline=(0, 0, 0, 255))
+        else:
+            d.rectangle((x0 * S, (24 - y1) * S, x1 * S, (24 - y0) * S), fill=col, outline=(0, 0, 0, 255))
+    return im
+
 # ════════════════════════════════════════════════════════════════ Zusammenbauen
 
 def build():
+    previews = []
     for name, fn in WEAPONS.items():
-        disp = None if name == "messer" else GUN_DISPLAY
-        parent = "minecraft:item/handheld"
-        add_item(name, fn(False), parent, disp)
-        add_item(name + "_ult", fn(True), parent, disp)
+        if name in GUNS3D:
+            for ult in (False, True):
+                els = add_gun3d(name, GUNS3D[name], ult)
+                previews.append(preview_3d(name, els, ult))
+            continue
+        add_item(name, fn(False), "minecraft:item/handheld")
+        add_item(name + "_ult", fn(True), "minecraft:item/handheld")
+    # Vorschau aller 3D-Waffen (nicht im Pack)
+    sheet = Image.new("RGBA", (240 * 2, 144 * ((len(previews) + 1) // 2)), (30, 30, 36, 255))
+    for i, pv in enumerate(previews):
+        sheet.paste(pv, ((i % 2) * 240, (i // 2) * 144))
+    sheet.save(os.path.join(ROOT, "tools", "weapons_preview.png"))
     for name, im in ICONS.items():
         add_item(name, im)
     for i, (name, spec) in enumerate(sorted(MOBS.items())):

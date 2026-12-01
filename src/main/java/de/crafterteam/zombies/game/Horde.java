@@ -601,6 +601,7 @@ public final class Horde {
         }
         e.setNoDamageTicks(0);
         if (!e.isDead()) updateName(m);
+        if (dmg >= 2.5 || e.isDead()) plugin.combat().popup(p, e.getEyeLocation(), Math.min(dmg, 9999), headshot, e.isDead());
         if (!m.entered && e.isDead()) m.entered = true;
         double gold = goldBase * (headshot ? 1.5 : 1.0) * game.goldMultiplier();
         if (ws != null && ws.weapon.special() == de.crafterteam.zombies.content.Weapon.Special.GOLD) gold *= 1.0 + 0.25 * (ws.level + 1);
