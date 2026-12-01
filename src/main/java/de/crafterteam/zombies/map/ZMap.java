@@ -155,7 +155,7 @@ public final class ZMap {
     // ── Hilfen ───────────────────────────────────────────────────────
 
     public World bukkitWorld() {
-        return Bukkit.getWorld(world);
+        return de.crafterteam.zombies.util.Worlds.find(world);
     }
 
     public Location spawn() {

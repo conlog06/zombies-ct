@@ -36,9 +36,13 @@ Verbesserungen gegenüber dem Original: Türen sind jetzt wirklich geschlossen (
 Türrahmen werden zugemacht und verschwinden beim Kauf komplett), die Bau-Hilfsschilder sind durch schwebende
 Anzeigen ersetzt, Shops stehen auf eigenen Sockeln.
 
-**Einrichten:** Weltordner aus der ZIP in den Server-Ordner legen – als `Zombies` (umbenennen) oder unter dem
-Original-Namen `Zombies_Map_NecroAestasia` (wird dann automatisch in `Zombies` umbenannt). Danach
-`/zsetup import einkaufszentrum` – die alte 1.12-Welt wird automatisch konvertiert und eingerichtet.
+**Einrichten (Paper 26.x):**
+1. Den Ordner aus der ZIP (der mit `level.dat` und `region/`) **direkt in den Server-Ordner** legen – neben `world/`,
+   *nicht* nach `world/dimensions/…` und *nicht* mit `/mv import`. Name egal: `Zombies` oder `Zombies_Map_NecroAestasia`.
+2. `/zsetup import einkaufszentrum` – der Ordner wird in `Zombies` umbenannt, von Paper automatisch in das neue
+   Format migriert (landet dann unter `world/dimensions/minecraft/zombies`) und die Map wird eingerichtet.
+   Liegt der Ordner schon versehentlich unter `world/dimensions/minecraft/`, holt der Befehl ihn selbst zurück.
+
 Anderer Ordnername: `import.world-folder` in der config.yml oder `/zsetup import einkaufszentrum <ordner>`.
 
 ## Spielablauf

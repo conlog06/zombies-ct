@@ -136,33 +136,31 @@ public final class SetupCommand implements TabExecutor, Listener {
                 }
                 String id = a[1].toLowerCase();
                 String worldName = a.length > 2 ? a[2] : plugin.getConfig().getString("import.world-folder", "Zombies");
-                // Original-Ordnername aus der Download-ZIP → automatisch in den gewünschten Namen umbenennen
-                java.io.File target = new java.io.File(org.bukkit.Bukkit.getWorldContainer(), worldName);
-                java.io.File original = new java.io.File(org.bukkit.Bukkit.getWorldContainer(), "Zombies_Map_NecroAestasia");
-                if (org.bukkit.Bukkit.getWorld(worldName) == null && !target.isDirectory() && original.isDirectory()
-                        && org.bukkit.Bukkit.getWorld(original.getName()) == null) {
-                    if (original.renameTo(target)) Msg.send(p, "<mut>Weltordner umbenannt: <txt>" + original.getName() + " <mut>→ <txt>" + worldName);
-                    else {
-                        Msg.send(p, "<bad>Ordner konnte nicht umbenannt werden – benenne <txt>" + original.getName() + "</txt> selbst in <txt>"
-                                + Msg.esc(worldName) + "</txt> um.");
-                        return true;
-                    }
-                }
                 org.bukkit.configuration.file.YamlConfiguration tpl = MapImporter.template(plugin, id);
                 if (tpl == null) {
                     Msg.send(p, "<bad>Vorlage fehlt im Plugin.");
                     return true;
                 }
-                World w = org.bukkit.Bukkit.getWorld(worldName);
+                World w = de.crafterteam.zombies.util.Worlds.find(worldName);
                 if (w == null) {
-                    if (!new java.io.File(org.bukkit.Bukkit.getWorldContainer(), worldName).isDirectory()) {
-                        Msg.send(p, "<bad>Weltordner <txt>" + Msg.esc(worldName) + "</txt> nicht gefunden. <mut>Lege ihn in den Server-Ordner (neben world/).");
+                    // Alten Spielstand finden – auch wenn er im falschen Ordner (world/dimensions/minecraft/) liegt
+                    try {
+                        String moved = de.crafterteam.zombies.util.Worlds.rescue(worldName, "Zombies_Map_NecroAestasia", "Zombies_Map_NecroAestasia-main");
+                        if (moved != null && !moved.isEmpty()) Msg.send(p, "<mut>" + Msg.esc(moved) + ".");
+                    } catch (java.io.IOException ex) {
+                        Msg.send(p, "<bad>Ordner konnte nicht verschoben werden: " + Msg.esc(ex.getMessage()));
+                        return true;
+                    }
+                    if (!de.crafterteam.zombies.util.Worlds.exists(worldName)) {
+                        Msg.send(p, "<bad>Weltordner <txt>" + Msg.esc(worldName) + "</txt> nicht gefunden.");
+                        p.sendMessage(Msg.mm(" <mut>Lege den Ordner aus der ZIP (der mit <txt>level.dat</txt> und <txt>region/</txt>) direkt in den Server-Ordner,"));
+                        p.sendMessage(Msg.mm(" <mut>also neben den Ordner <txt>world</txt> – nicht nach world/dimensions. Name egal: Zombies oder Zombies_Map_NecroAestasia."));
                         return true;
                     }
                     Msg.send(p, "<mut>Lade & konvertiere Welt " + Msg.esc(worldName) + " … <dim>(alte Welten brauchen beim ersten Mal etwas)");
-                    w = new org.bukkit.WorldCreator(worldName).createWorld();
+                    w = de.crafterteam.zombies.util.Worlds.load(worldName);
                     if (w == null) {
-                        Msg.send(p, "<bad>Welt konnte nicht geladen werden.");
+                        Msg.send(p, "<bad>Welt konnte nicht geladen werden – siehe Konsole.");
                         return true;
                     }
                 }

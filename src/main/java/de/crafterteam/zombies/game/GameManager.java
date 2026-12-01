@@ -30,10 +30,10 @@ public final class GameManager {
         nextId = 1;
         for (ZMap m : plugin.maps().all()) {
             if (plugin.getConfig().getStringList("disabled-maps").contains(m.id)) continue;
-            if (m.bukkitWorld() == null && m.world != null && new File(Bukkit.getWorldContainer(), m.world).isDirectory()) {
+            if (m.bukkitWorld() == null && m.world != null && de.crafterteam.zombies.util.Worlds.exists(m.world)) {
                 plugin.getLogger().info("Lade Map-Welt " + m.world + " …");
-                World w = new WorldCreator(m.world).createWorld();
-                if (w != null) w.setAutoSave(false);
+                World w = de.crafterteam.zombies.util.Worlds.load(m.world);
+                if (w != null) m.world = w.getName();
             }
             if (!m.playable()) {
                 plugin.getLogger().warning("Map '" + m.id + "' ist noch nicht spielbar: " + m.problems());
