@@ -370,7 +370,6 @@ public final class Game {
         p.showBossBar(bar);
         giveLobbyItems(p);
         broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>ist beigetreten <dim>(" + players.size() + "/" + map.maxPlayers + ")");
-        plugin.pack().send(p);
         if (state == State.WAITING && players.size() >= map.minPlayers) startCountdown();
         if (state == State.COUNTDOWN && players.size() >= map.maxPlayers && countdown > 10) countdown = 10;
         return true;

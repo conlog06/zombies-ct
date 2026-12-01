@@ -353,7 +353,7 @@ public final class Horde {
             if (stage > 0 && m.front != null) {
                 if (e.getLocation().distanceSquared(m.front) < 3.2) {
                     m.breakProgress += 5;
-                    int need = (int) (plugin.getConfig().getInt("game.break-ticks", 25) * (m.type.has("fast-break") ? 0.4 : 1.0));
+                    int need = (int) (plugin.getConfig().getInt("game.break-ticks", 18) * (m.type.has("fast-break") ? 0.4 : 1.0));
                     if (m.breakProgress >= need) {
                         m.breakProgress = 0;
                         game.breakWindow(m.window);

@@ -69,7 +69,7 @@ game:
   extra-mobs-per-player: 0.0   # 0.25 = +25 % Gegner je weiterem Spieler
   spawn-interval: 12       # Ticks zwischen Spawns (sinkt mit den Runden)
   spawn-range: 40          # Fenster in dieser Nähe zu Spielern werden bevorzugt
-  break-ticks: 25          # Zeit pro herausgerissener Planke
+  break-ticks: 18          # Zeit pro herausgerissener Planke
   stuck-seconds: 45
   repair-ticks: 15
   repair-gold: 10

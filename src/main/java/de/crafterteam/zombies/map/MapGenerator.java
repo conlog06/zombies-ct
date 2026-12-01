@@ -140,7 +140,7 @@ public final class MapGenerator {
         boolean alongZ = dx != 0;   // Wand in x-Richtung → Fenster entlang z
         List<Block> blocks = new ArrayList<>();
         for (int i = 0; i < 3; i++)
-            for (int y = y0 + 1; y <= y0 + 2; y++) {
+            for (int y = y0 + 1; y <= y0 + 3; y++) {
                 int bx = alongZ ? x : x + i, bz = alongZ ? z + i : z;
                 set(bx, y, bz, st.window);
                 blocks.add(w.getBlockAt(bx, y, bz));
