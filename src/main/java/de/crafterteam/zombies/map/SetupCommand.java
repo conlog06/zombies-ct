@@ -131,11 +131,23 @@ public final class SetupCommand implements TabExecutor, Listener {
             case "import" -> {
                 if (a.length < 2 || !MapImporter.TEMPLATES.contains(a[1].toLowerCase())) {
                     Msg.send(p, "<mut>/zsetup import <vorlage> [weltordner] <dim>– Vorlagen: " + String.join(", ", MapImporter.TEMPLATES));
-                    p.sendMessage(Msg.mm(" <mut>Einkaufszentrum: Weltordner <txt>Zombies_Map_NecroAestasia</txt> in den Server-Ordner legen."));
+                    p.sendMessage(Msg.mm(" <mut>Einkaufszentrum: Weltordner (z. B. <txt>Zombies</txt>) in den Server-Ordner legen."));
                     return true;
                 }
                 String id = a[1].toLowerCase();
-                String worldName = a.length > 2 ? a[2] : "Zombies_Map_NecroAestasia";
+                String worldName = a.length > 2 ? a[2] : plugin.getConfig().getString("import.world-folder", "Zombies");
+                // Original-Ordnername aus der Download-ZIP → automatisch in den gewünschten Namen umbenennen
+                java.io.File target = new java.io.File(org.bukkit.Bukkit.getWorldContainer(), worldName);
+                java.io.File original = new java.io.File(org.bukkit.Bukkit.getWorldContainer(), "Zombies_Map_NecroAestasia");
+                if (org.bukkit.Bukkit.getWorld(worldName) == null && !target.isDirectory() && original.isDirectory()
+                        && org.bukkit.Bukkit.getWorld(original.getName()) == null) {
+                    if (original.renameTo(target)) Msg.send(p, "<mut>Weltordner umbenannt: <txt>" + original.getName() + " <mut>→ <txt>" + worldName);
+                    else {
+                        Msg.send(p, "<bad>Ordner konnte nicht umbenannt werden – benenne <txt>" + original.getName() + "</txt> selbst in <txt>"
+                                + Msg.esc(worldName) + "</txt> um.");
+                        return true;
+                    }
+                }
                 org.bukkit.configuration.file.YamlConfiguration tpl = MapImporter.template(plugin, id);
                 if (tpl == null) {
                     Msg.send(p, "<bad>Vorlage fehlt im Plugin.");

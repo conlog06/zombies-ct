@@ -36,8 +36,10 @@ Verbesserungen gegenüber dem Original: Türen sind jetzt wirklich geschlossen (
 Türrahmen werden zugemacht und verschwinden beim Kauf komplett), die Bau-Hilfsschilder sind durch schwebende
 Anzeigen ersetzt, Shops stehen auf eigenen Sockeln.
 
-**Einrichten:** Ordner `Zombies_Map_NecroAestasia` (aus der ZIP) in den Server-Ordner legen, dann
+**Einrichten:** Weltordner aus der ZIP in den Server-Ordner legen – als `Zombies` (umbenennen) oder unter dem
+Original-Namen `Zombies_Map_NecroAestasia` (wird dann automatisch in `Zombies` umbenannt). Danach
 `/zsetup import einkaufszentrum` – die alte 1.12-Welt wird automatisch konvertiert und eingerichtet.
+Anderer Ordnername: `import.world-folder` in der config.yml oder `/zsetup import einkaufszentrum <ordner>`.
 
 ## Spielablauf
 

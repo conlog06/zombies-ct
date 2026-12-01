@@ -103,6 +103,11 @@ powerups:
   instakill-seconds: 10
   doublegold-seconds: 30
 
+# /zsetup import einkaufszentrum: Name des Weltordners im Server-Ordner.
+# Liegt dort noch der Original-Ordner "Zombies_Map_NecroAestasia", wird er automatisch so umbenannt.
+import:
+  world-folder: Zombies
+
 # Maps, die nicht gestartet werden sollen
 disabled-maps: []
 
