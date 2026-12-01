@@ -6,7 +6,7 @@
 
     <groupId>de.crafterteam</groupId>
     <artifactId>Zombies</artifactId>
-    <version>1.1.2</version>
+    <version>1.2.0</version>
     <packaging>jar</packaging>
     <name>Zombies</name>
 
@@ -27,6 +27,13 @@
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
             <version>26.3.build.214-stable</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- optional: Ränge/Präfixe aus LuckPerms (wie im LobbySystem) -->
+        <dependency>
+            <groupId>net.luckperms</groupId>
+            <artifactId>api</artifactId>
+            <version>5.4</version>
             <scope>provided</scope>
         </dependency>
     </dependencies>

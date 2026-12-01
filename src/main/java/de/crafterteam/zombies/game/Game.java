@@ -115,6 +115,7 @@ public final class Game {
     private final List<Drop> drops = new ArrayList<>();
     private final Map<String, LuckyRoll> lucky = new HashMap<>();
     public final Horde horde;
+    private GameMap orientation;
     private boolean power;
     private int round, countdown, dragonPrice, dropsThisRound;
     private long nextRoundAt, startedAt, instaKillUntil, doubleGoldUntil;
@@ -137,6 +138,11 @@ public final class Game {
         sidebar.numberFormat(NumberFormat.blank());
         prepareWorld();
         resetMap();
+        try {
+            orientation = new GameMap(plugin, this);
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("Karte für " + map.id + " nicht erstellt: " + e.getMessage());
+        }
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 5L, 5L);
     }
 
@@ -233,6 +239,14 @@ public final class Game {
                 "doMobLoot", "mob_drops");
         rule(w, true, "keepInventory", "keep_inventory");
         w.setTime(plugin.getConfig().getLong("game.world-time", 18000L));
+        // Wichtig: auf "Friedlich" verschwinden Monster sofort und machen keinen Schaden
+        try {
+            w.setDifficulty(org.bukkit.Difficulty.valueOf(plugin.getConfig().getString("game.world-difficulty", "HARD").toUpperCase()));
+        } catch (IllegalArgumentException e) {
+            w.setDifficulty(org.bukkit.Difficulty.HARD);
+        }
+        if (w.getDifficulty() == org.bukkit.Difficulty.PEACEFUL)
+            plugin.getLogger().warning("Welt " + w.getName() + " steht auf FRIEDLICH – Gegner verschwinden! Setze game.world-difficulty auf HARD.");
         w.setStorm(false);
     }
 
@@ -422,6 +436,7 @@ public final class Game {
         inv.setItem(0, Items.tag(Items.icon("teammachine", Material.ZOMBIE_HEAD, "<pri><b>Schwierigkeit wählen",
                 "<mut>Nur der erste Spieler kann wählen"), "difficulty"));
         inv.setItem(8, Items.tag(Items.of(Material.RED_BED, "<bad><b>Verlassen", "<mut>Zurück zur Lobby"), "leave"));
+        if (orientation != null) inv.setItem(4, orientation.item());
     }
 
     // ── Ablauf ───────────────────────────────────────────────────────
@@ -1256,6 +1271,7 @@ public final class Game {
             if (s > 7) break;
         }
         inv.setItem(8, Items.tag(Items.icon("gold", Material.GOLD_NUGGET, "<g><b>" + Msg.num(z.gold) + " Gold"), "gold"));
+        if (orientation != null) inv.setItem(4, orientation.item());
         inv.setHelmet(armor(z.armorUpper, true, true));
         inv.setChestplate(armor(z.armorUpper, true, false));
         inv.setLeggings(armor(z.armorLower, false, true));

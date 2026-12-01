@@ -140,9 +140,7 @@ public final class Network implements Listener {
     }
 
     public void updateTab(Player p) {
-        if (!plugin.getConfig().getBoolean("tablist.clantag", true)) return;
-        String tag = plugin.proxy().clanTag(p.getUniqueId());
-        p.playerListName(tag == null ? null : Msg.mm("<txt>" + Msg.esc(p.getName()) + " <dim>[<acc>" + Msg.esc(tag) + "<dim>]"));
+        plugin.ranks().applyAll();
     }
 
     /** MOTD mit Status – praktisch für Server-Selector auf dem Proxy. */

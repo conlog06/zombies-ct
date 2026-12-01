@@ -35,7 +35,7 @@ import java.util.UUID;
 public final class SetupCommand implements TabExecutor, Listener {
 
     private static final List<String> SUBS = List.of("wand", "create", "generate", "select", "list", "info", "setspawn", "display",
-            "room", "startroom", "door", "window", "windowinside", "shop", "remove", "rounds", "players", "tp", "save", "reload", "delete", "import");
+            "room", "startroom", "door", "window", "windowinside", "shop", "remove", "rounds", "players", "tp", "save", "reload", "delete", "import", "show");
 
     private final ZombiesPlugin plugin;
     private final Map<UUID, String> selected = new HashMap<>();
@@ -179,6 +179,43 @@ public final class SetupCommand implements TabExecutor, Listener {
                 plugin.reloadAll();
                 if (m.spawn() != null) p.teleport(m.spawn());
                 Msg.send(p, m.playable() ? "<ok>Spielbereit! <mut>/zombies join " + m.id : "<bad>Noch nicht spielbar: " + Msg.esc(m.problems()));
+            }
+            case "show" -> {
+                ZMap m = map(p);
+                if (m == null) return true;
+                World w = m.bukkitWorld();
+                if (w == null) return true;
+                Msg.send(p, "<mut>30 s Anzeige: <bad>rot</bad> = Gegner-Spawn, <ok>grün</ok> = Innenpunkt, <acc>gelb</acc> = Shop, "
+                        + "<info>blau</info> = Tür. <dim>Fenster-IDs stehen im Chat bei /zsetup info.");
+                org.bukkit.Particle.DustOptions red = new org.bukkit.Particle.DustOptions(org.bukkit.Color.RED, 1.6f),
+                        green = new org.bukkit.Particle.DustOptions(org.bukkit.Color.LIME, 1.6f),
+                        yellow = new org.bukkit.Particle.DustOptions(org.bukkit.Color.YELLOW, 1.6f),
+                        blue = new org.bukkit.Particle.DustOptions(org.bukkit.Color.AQUA, 1.6f);
+                new org.bukkit.scheduler.BukkitRunnable() {
+                    int t;
+
+                    @Override
+                    public void run() {
+                        if (++t > 30 || !p.isOnline()) {
+                            cancel();
+                            return;
+                        }
+                        for (ZMap.Window win : m.windows.values()) {
+                            Location s1 = Loc.parse(w, win.spawn), i1 = Loc.parse(w, win.inside);
+                            if (s1 != null) p.spawnParticle(org.bukkit.Particle.DUST, s1.clone().add(0, 1, 0), 6, 0.2, 0.5, 0.2, red);
+                            if (i1 != null) p.spawnParticle(org.bukkit.Particle.DUST, i1.clone().add(0, 1, 0), 6, 0.2, 0.5, 0.2, green);
+                            if (s1 != null && i1 != null) {
+                                Vector d = i1.toVector().subtract(s1.toVector());
+                                for (double k = 0; k <= 1; k += 0.1)
+                                    p.spawnParticle(org.bukkit.Particle.DUST, s1.clone().add(d.clone().multiply(k)).add(0, 1, 0), 1, 0, 0, 0, yellow);
+                            }
+                        }
+                        for (ZMap.Shop sh : m.shops.values())
+                            p.spawnParticle(org.bukkit.Particle.DUST, sh.loc(w).add(0, 1.5, 0), 5, 0.2, 0.2, 0.2, yellow);
+                        for (ZMap.Door d : m.doors.values())
+                            p.spawnParticle(org.bukkit.Particle.DUST, d.center(w), 8, 0.4, 0.8, 0.4, blue);
+                    }
+                }.runTaskTimer(plugin, 0L, 20L);
             }
             case "select" -> {
                 if (a.length < 2 || plugin.maps().get(a[1]) == null) {
@@ -451,6 +488,7 @@ public final class SetupCommand implements TabExecutor, Listener {
                 {"window <raum>", "Fenster aus Auswahl (draußen stehen)"},
                 {"shop <typ> [arg] [preis]", "Shop auf angeschauten Block"},
                 {"remove <id> · rounds <n> · players <min> <max>", "Sonstiges"},
+                {"show", "Spawns, Fenster, Shops & Türen 30 s anzeigen"},
                 {"reload", "alles neu laden"},
         };
         for (String[] l : h) p.sendMessage(Msg.mm(" <pri>/zsetup " + Msg.esc(l[0]) + " <dim>– <mut>" + l[1]));

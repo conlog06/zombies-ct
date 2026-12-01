@@ -12,6 +12,7 @@ import de.crafterteam.zombies.network.LobbyBridge;
 import de.crafterteam.zombies.network.Network;
 import de.crafterteam.zombies.network.ProxyBridge;
 import de.crafterteam.zombies.pack.PackManager;
+import de.crafterteam.zombies.rank.Ranks;
 import de.crafterteam.zombies.stats.Stats;
 import de.crafterteam.zombies.util.Items;
 import de.crafterteam.zombies.util.Msg;
@@ -40,6 +41,7 @@ public final class ZombiesPlugin extends JavaPlugin {
     private LobbyBridge lobbyBridge;
     private ProxyBridge proxy;
     private Network network;
+    private Ranks ranks;
 
     @Override
     public void onEnable() {
@@ -68,12 +70,14 @@ public final class ZombiesPlugin extends JavaPlugin {
         network = new Network(this);
         network.init();
         games = new GameManager(this);
+        ranks = new Ranks(this);
 
         var pm = getServer().getPluginManager();
         pm.registerEvents(new GameListener(this), this);
         pm.registerEvents(menus, this);
         pm.registerEvents(pack, this);
         pm.registerEvents(network, this);
+        pm.registerEvents(ranks, this);
         SetupCommand setup = new SetupCommand(this);
         pm.registerEvents(setup, this);
         register("zombies", new ZombiesCommand(this));
@@ -82,6 +86,7 @@ public final class ZombiesPlugin extends JavaPlugin {
         // Welten sind evtl. erst nach dem Start geladen → Partien einen Tick später anlegen
         Bukkit.getScheduler().runTask(this, () -> {
             cleanupLeftovers();
+            ranks.start();
             games.load();
             if (network.serverMode()) for (Player p : Bukkit.getOnlinePlayers()) games.quickJoin(p);
         });
@@ -161,6 +166,10 @@ public final class ZombiesPlugin extends JavaPlugin {
 
     public ProxyBridge proxy() {
         return proxy;
+    }
+
+    public Ranks ranks() {
+        return ranks;
     }
 
     public Network network() {

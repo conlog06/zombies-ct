@@ -57,6 +57,17 @@ Anderer Ordnername: `import.world-folder` in der config.yml oder `/zsetup import
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
 
+## Karte & Ränge
+
+- **Karte** (Hotbar-Platz 5, auch schon in der Wartelobby): Grundriss des Stockwerks, auf dem du stehst,
+  Türen (rot zu / grün offen), Fenster, Shops und alle Mitspieler (Am-Boden = rot, Boss = ✕).
+- **Ränge wie im LobbySystem**: LuckPerms-Hauptgruppe → gleiche Rang-Badges (aus dem Netzwerk-Pack), ohne Pack der
+  LuckPerms-Präfix. In Tab-Liste & über dem Kopf, sortiert nach Gewicht, Clantag dahinter.
+- `/zsetup show` zeigt 30 s lang alle Gegner-Spawns (rot), Innenpunkte (grün), Shops und Türen – zum Prüfen einer Map.
+
+**Wichtig:** Map-Welten laufen auf Schwierigkeit `HARD` (`game.world-difficulty`). Auf *Friedlich* verschwinden
+Monster sofort und machen keinen Schaden.
+
 ## Waffen-Gefühl
 
 - **Ducken = Zielen**: Zoom und deutlich weniger Streuung (Präzisionsgewehr mit starkem Zoom).

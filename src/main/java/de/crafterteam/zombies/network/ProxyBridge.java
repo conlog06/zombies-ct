@@ -110,6 +110,14 @@ public final class ProxyBridge implements PluginMessageListener {
                     if (p != null) plugin.network().updateTab(p);
                 }
                 case "ONLINETIME" -> onlineTime.put(UUID.fromString(in.readUTF()), in.readLong());
+                case "PACK" -> {
+                    UUID id = UUID.fromString(in.readUTF());
+                    in.readUTF();
+                    in.readUTF();
+                    in.readBoolean();
+                    in.readUTF();
+                    if (in.available() > 0 && in.readBoolean()) plugin.ranks().networkPack(id, true);
+                }
                 default -> {
                     // PACK, COINS_* usw. betreffen Zombies nicht (Netzwerk-Pack schickt das BungeeSystem-Addon)
                 }
