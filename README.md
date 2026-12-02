@@ -57,6 +57,19 @@ Anderer Ordnername: `import.world-folder` in der config.yml oder `/zsetup import
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
 
+## Neu in 1.4
+
+- **Ränge wie im LobbySystem**: gleiche Rang-Liste & Permissions (`lobbysystem.rank.<key>`), Badge mit Netzwerk-Pack,
+  sonst Text-Prefix – in Tab, Nametag, Seitenleiste & Chat. Kein Leerzeichen mehr vor Namen ohne Rang.
+- **Farbcodes überall**: `&c&l`, `&#ff8800` oder MiniMessage in config.yml, mobs.yml, Map-/Raumnamen und im Chat
+  (Permission `zombies.chat.color`). Eigener Chat greift, wenn das BungeeSystem `Zombies*` in `ignored-servers` hat.
+- **Keine Partie frei → zurück zur Lobby** (Spielmodus-Server).
+- **Wiedereinstieg**: Verbindung verloren? 3 Minuten Zeit – Gold, Waffen, Perks & Rüstung bleiben.
+- **F = Markieren**: Gegner leuchten 5 s für alle, Orte bekommen einen Marker.
+- **Kill-Serien** mit Bonus-Gold, **Bestenliste** als Hologramm in der Wartelobby.
+- **Performance**: kein „Named entity died“-Log mehr pro Zombie, Karte rechnet Stockwerke nicht mehr ständig neu.
+- `/zombies gold [spieler] [menge]` repariert.
+
 ## Neu in 1.3
 
 - **Itemrahmen-Shops**: Die Rahmen des Erbauers (Rüstungen & Waffen in den Schaufenstern) sind jetzt echte Shops –

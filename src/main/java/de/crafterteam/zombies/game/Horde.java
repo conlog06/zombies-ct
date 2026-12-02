@@ -112,6 +112,11 @@ public final class Horde {
         return null;
     }
 
+    public boolean isGlowingLast(LivingEntity e) {
+        ZMob m = get(e);
+        return m != null && m.glowing;
+    }
+
     public boolean attackingWindow(ZMap.Window w) {
         for (ZMob m : mobs.values()) {
             if (m.entered || m.window != w || m.front == null) continue;
@@ -638,7 +643,19 @@ public final class Horde {
             w.spawnParticle(Particle.BLOCK, l.clone().add(0, e.getHeight() * 0.6, 0), 18, 0.25, 0.35, 0.25, Material.REDSTONE_BLOCK.createBlockData());
         if (killer != null) {
             ZPlayer z = game.zp(killer);
-            if (z != null) z.kills++;
+            if (z != null) {
+                z.kills++;
+                // Kill-Serie: mehrere Kills kurz hintereinander geben Bonus-Gold
+                long now = Bukkit.getCurrentTick();
+                z.combo = now - z.lastKill <= 60 ? z.combo + 1 : 1;
+                z.lastKill = now;
+                if (z.combo >= 3) {
+                    int bonus = (int) Math.round(Math.min(z.combo, 15) * plugin.getConfig().getInt("game.combo-gold", 3) * game.goldMultiplier());
+                    z.addGold(bonus);
+                    killer.sendActionBar(Msg.mm("<acc><b>" + z.combo + "er-Serie!</b> <g>+" + bonus + " Gold"));
+                    if (z.combo % 5 == 0) killer.playSound(killer.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.5f, 1.8f);
+                }
+            }
         }
         MobType.Ability a;
         if ((a = m.type.ability("explode-on-death")) != null) {

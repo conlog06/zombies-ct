@@ -134,6 +134,25 @@ public final class GameMap extends MapRenderer {
         });
     }
 
+    private final Map<UUID, Integer> floorOf = new HashMap<>();
+
+    /** Stockwerk = erster fester Block unter den Füßen (+1); springen/Treppen ändern es nicht ständig. */
+    private int floorOf(Player p) {
+        Location l = p.getLocation();
+        int y = l.getBlockY();
+        for (int dy = 0; dy <= 3; dy++) {
+            if (l.getWorld().getBlockAt(l.getBlockX(), y - dy - 1, l.getBlockZ()).getType().isSolid()) {
+                int f = y - dy;
+                Integer last = floorOf.get(p.getUniqueId());
+                if (last != null && Math.abs(last - f) <= 1) return last;   // Stufen/Platten ignorieren
+                floorOf.put(p.getUniqueId(), f);
+                if (floors.size() > 16) floors.clear();
+                return f;
+            }
+        }
+        return floorOf.getOrDefault(p.getUniqueId(), y);
+    }
+
     private static boolean solid(Block b) {
         Material m = b.getType();
         return m.isSolid() && m.isOccluding() || m == Material.BARRIER || m.name().endsWith("_FENCE") || m.name().contains("WALL") && m.isSolid();
@@ -156,7 +175,7 @@ public final class GameMap extends MapRenderer {
     public void render(@NotNull MapView map, @NotNull MapCanvas canvas, @NotNull Player player) {
         long now = Bukkit.getCurrentTick();
         boolean inWorld = player.getWorld() == game.world();
-        int fy = inWorld ? player.getLocation().getBlockY() : (game.map.spawn() == null ? 64 : game.map.spawn().getBlockY());
+        int fy = inWorld ? floorOf(player) : (game.map.spawn() == null ? 64 : game.map.spawn().getBlockY());
         UUID id = player.getUniqueId();
         Long last = lastDraw.get(id);
         boolean redraw = last == null || now - last >= 40 || !Integer.valueOf(fy).equals(lastFloor.get(id));

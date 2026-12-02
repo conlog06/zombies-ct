@@ -8,6 +8,8 @@ server-mode:
   enabled: false
   # nach dem Ende: requeue (nächste Partie) oder lobby-server
   after-game: lobby-server
+  # keine Partie frei / keine Map spielbar → automatisch zurück zur Lobby
+  no-game-to-lobby: true
 
 # BungeeCord/Velocity: „Verlassen“ & Partie-Ende schicken auf den Lobby-Server
 bungee:
@@ -69,7 +71,9 @@ game:
   world-difficulty: HARD   # NIE PEACEFUL – sonst verschwinden Gegner sofort und machen keinen Schaden
   max-alive: 24            # gleichzeitige Gegner (+4 je weiterem Spieler)
   extra-mobs-per-player: 0.0   # zusätzlich +x je Spieler über 3 (z. B. 0.25)
-  glow-last: 3             # die letzten Gegner einer Runde leuchten (nach 30 s)
+  glow-last: 3
+  rejoin-seconds: 180      # Verbindung verloren → so lange zurück ins laufende Spiel (Gold/Waffen bleiben), 0 = aus
+  combo-gold: 3            # Kill-Serie: Bonus-Gold pro Kill ab dem 3. Kill in kurzer Folge             # die letzten Gegner einer Runde leuchten (nach 30 s)
   spawn-interval: 12       # Ticks zwischen Spawns (sinkt mit den Runden)
   spawn-range: 40          # Fenster in dieser Nähe zu Spielern werden bevorzugt
   break-ticks: 18          # Zeit pro herausgerissener Planke
@@ -140,11 +144,42 @@ scoreboard:
 tablist:
   clantag: true
 
-# Ränge wie im LobbySystem (LuckPerms-Hauptgruppe): Badge aus dem Netzwerk-Pack, sonst LuckPerms-Präfix.
-# Gilt für Tab-Liste & Namen über dem Kopf, sortiert nach Gruppen-Gewicht.
+# Ränge wie im LobbySystem: erster Rang, dessen Permission der Spieler hat (Reihenfolge = Wertigkeit).
+# source: permission (lobbysystem.rank.<key>, wie im LobbySystem) oder luckperms (Hauptgruppe = key).
+# Mit Netzwerk-Pack wird das Badge gezeigt, sonst "prefix". Farbcodes überall möglich: &c &l &#ff8800 oder MiniMessage.
 ranks:
   enabled: true
   badges: true
+  source: permission
+  list:
+    - {key: owner, name: Owner, permission: lobbysystem.rank.owner, prefix: '<gradient:#ff416c:#ff4b2b>ᴏᴡɴᴇʀ</gradient> <dark_gray>•</dark_gray> ', color: dark_red}
+    - {key: leitung, name: Leitung, permission: lobbysystem.rank.leitung, prefix: '<dark_red>ʟᴇɪᴛᴜɴɢ <dark_gray>•</dark_gray> ', color: dark_red}
+    - {key: admin, name: Admin, permission: lobbysystem.rank.admin, prefix: '<red>ᴀᴅᴍɪɴ <dark_gray>•</dark_gray> ', color: red}
+    - {key: dev, name: Developer, permission: lobbysystem.rank.dev, prefix: '<aqua>ᴅᴇᴠ <dark_gray>•</dark_gray> ', color: aqua}
+    - {key: srmod, name: SrModerator, permission: lobbysystem.rank.srmod, prefix: '<dark_green>ꜱʀ-ᴍᴏᴅ <dark_gray>•</dark_gray> ', color: dark_green}
+    - {key: mod, name: Moderator, permission: lobbysystem.rank.mod, prefix: '<dark_green>ᴍᴏᴅ <dark_gray>•</dark_gray> ', color: dark_green}
+    - {key: sup, name: Supporter, permission: lobbysystem.rank.sup, prefix: '<green>ꜱᴜᴘ <dark_gray>•</dark_gray> ', color: green}
+    - {key: builder, name: Builder, permission: lobbysystem.rank.builder, prefix: '<yellow>ʙᴜɪʟᴅᴇʀ <dark_gray>•</dark_gray> ', color: yellow}
+    - {key: content, name: Content, permission: lobbysystem.rank.content, prefix: '<dark_purple>ᴄᴏɴᴛᴇɴᴛ <dark_gray>•</dark_gray> ', color: dark_purple}
+    - {key: youtuber, name: YouTuber, permission: lobbysystem.rank.youtuber, prefix: '<red>ʏᴏᴜᴛᴜʙᴇʀ <dark_gray>•</dark_gray> ', color: red}
+    - {key: kek, name: Kek, permission: lobbysystem.rank.kek, prefix: '<gradient:#c79081:#ffd27f><b>ᴋᴇᴋ</b></gradient> <dark_gray>•</dark_gray> ', color: gold}
+    - {key: legende, name: Legende, permission: lobbysystem.rank.legende, prefix: '<gradient:#f9d423:#ff4e50>ʟᴇɢᴇɴᴅᴇ</gradient> <dark_gray>•</dark_gray> ', color: gold}
+    - {key: elite, name: Elite, permission: lobbysystem.rank.elite, prefix: '<light_purple>ᴇʟɪᴛᴇ <dark_gray>•</dark_gray> ', color: light_purple}
+    - {key: premiumplus, name: Premium+, permission: lobbysystem.rank.premiumplus, prefix: '<gold>ᴘʀᴇᴍɪᴜᴍ+ <dark_gray>•</dark_gray> ', color: gold}
+    - {key: premium, name: Premium, permission: lobbysystem.rank.premium, prefix: '<gold>ᴘʀᴇᴍɪᴜᴍ <dark_gray>•</dark_gray> ', color: gold}
+    - {key: vip, name: VIP, permission: lobbysystem.rank.vip, prefix: '<green>ᴠɪᴘ <dark_gray>•</dark_gray> ', color: green}
+    - {key: spieler, name: Spieler, permission: '', prefix: '', color: gray, badge: none}
+
+# Chat mit Rang & Farbcodes (&c&l …, Permission zombies.chat.color oder lobbysystem.chat.color).
+# Greift nur, wenn das BungeeSystem den Chat dieses Servers NICHT selbst formatiert:
+# dort in chat.format.ignored-servers z. B. 'Zombies*' eintragen.
+chat:
+  enabled: true
+  format: '{name} <dark_gray>»</dark_gray> <gray>{message}'
+
+# Bestenliste (Hologramm) in der Wartelobby
+leaderboard:
+  enabled: true
 
 motd:
   enabled: true
@@ -156,3 +191,4 @@ messages:
     - '<dark_gray>» <gray>Ducken am Fenster <white>repariert</white> die Barrikade (+Gold).'
     - '<dark_gray>» <gray>Ducken neben Mitspielern am Boden <white>belebt</white> sie.'
     - '<dark_gray>» <gray>Türen öffnen neue Räume – Strom aktiviert Perks & Maschinen.'
+    - '<dark_gray>» <gray>Taste <white>F</white> markiert Gegner oder Orte für dein Team, Ducken = Zielen.'

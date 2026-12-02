@@ -5,9 +5,8 @@ import de.crafterteam.zombies.util.Msg;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -16,36 +15,40 @@ import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Ränge wie im LobbySystem: LuckPerms-Hauptgruppe → Rang-Badge aus dem Netzwerk-Ressourcenpaket
- * (gleiche Glyphen wie LobbySystem), ohne Pack der LuckPerms-Präfix. Gilt für Tab-Liste & Nametag,
- * sortiert nach Gruppen-Gewicht, Clantag vom BungeeSystem dahinter.
+ * Ränge genau wie im LobbySystem: erster Rang, dessen Permission der Spieler hat (lobbysystem.rank.&lt;key&gt;),
+ * in der Reihenfolge aus config.yml (ranks.list – Standard = LobbySystem-Ränge).
+ * Mit geladenem Netzwerk-Pack wird das Rang-Badge gezeigt, sonst der Text-Prefix. Optional Quelle LuckPerms.
+ * Gilt für Tab-Liste, Nametag, Seitenleiste und (falls aktiviert) den Chat.
  */
 public final class Ranks implements Listener {
 
-    /** ID des Netzwerk-Packs (LobbySystem/BungeeSystem-Addon). */
     public static final UUID NETWORK_PACK = UUID.nameUUIDFromBytes("lobbysystem-pack".getBytes());
 
     private static final Map<String, String> BADGES = Map.ofEntries(
-            Map.entry("owner", ""), Map.entry("leitung", ""), Map.entry("admin", ""), Map.entry("dev", ""),
-            Map.entry("mod", ""), Map.entry("sup", ""), Map.entry("builder", ""), Map.entry("content", ""),
-            Map.entry("youtuber", ""), Map.entry("premiumplus", ""), Map.entry("premium", ""), Map.entry("vip", ""),
-            Map.entry("spieler", ""), Map.entry("team", ""), Map.entry("elite", ""), Map.entry("legende", ""));
+            Map.entry("owner", "\ue100"), Map.entry("leitung", "\ue101"), Map.entry("admin", "\ue102"), Map.entry("dev", "\ue103"),
+            Map.entry("mod", "\ue104"), Map.entry("sup", "\ue105"), Map.entry("builder", "\ue106"), Map.entry("content", "\ue107"),
+            Map.entry("youtuber", "\ue108"), Map.entry("premiumplus", "\ue109"), Map.entry("premium", "\ue10a"), Map.entry("vip", "\ue10b"),
+            Map.entry("spieler", "\ue10c"), Map.entry("team", "\ue10d"), Map.entry("elite", "\ue10e"), Map.entry("legende", "\ue10f"),
+            Map.entry("kek", "\ue110"), Map.entry("srmod", "\ue111"));
+
+    /** Ein Rang (wie ranks.json im LobbySystem). */
+    public record Rank(String key, String name, String permission, String prefix, String color, String display, String badge, int priority) {
+    }
 
     private final ZombiesPlugin plugin;
     private final Set<UUID> networkPack = ConcurrentHashMap.newKeySet();
     private final Map<String, String> applied = new ConcurrentHashMap<>();
     private final Map<UUID, String> tabSig = new ConcurrentHashMap<>();
-
-    private String sig(Player p) {
-        return net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(prefix(p).append(suffix(p))) + weight(p);
-    }
+    private final List<Rank> ranks = new ArrayList<>();
     private LuckPermsHook lp;
 
     public Ranks(ZombiesPlugin plugin) {
@@ -53,22 +56,46 @@ public final class Ranks implements Listener {
     }
 
     public void start() {
+        load();
         if (Bukkit.getPluginManager().isPluginEnabled("LuckPerms")) {
             try {
                 lp = new LuckPermsHook();
-                plugin.getLogger().info("LuckPerms gefunden – Ränge wie im LobbySystem aktiv.");
             } catch (Throwable t) {
                 plugin.getLogger().warning("LuckPerms konnte nicht angebunden werden: " + t.getMessage());
             }
         }
+        plugin.getLogger().info(ranks.size() + " Ränge geladen (Quelle: " + source() + ").");
         Bukkit.getScheduler().runTaskTimer(plugin, this::applyAll, 40L, 40L);
+    }
+
+    public void load() {
+        ranks.clear();
+        List<Map<?, ?>> list = plugin.getConfig().getMapList("ranks.list");
+        int i = 0;
+        for (Map<?, ?> m : list) {
+            String key = str(m, "key", "r" + i);
+            ranks.add(new Rank(key, str(m, "name", key), str(m, "permission", ""), str(m, "prefix", ""), str(m, "color", "gray"),
+                    str(m, "display", str(m, "name", key)), str(m, "badge", ""), i++));
+        }
+        if (ranks.stream().noneMatch(r -> r.permission.isBlank()))
+            ranks.add(new Rank("spieler", "Spieler", "", "<gray>", "gray", "<gray>Spieler", "none", i));
+        applied.clear();
+        tabSig.clear();
+    }
+
+    private static String str(Map<?, ?> m, String k, String def) {
+        Object v = m.get(k);
+        return v == null ? def : String.valueOf(v);
+    }
+
+    private String source() {
+        return plugin.getConfig().getString("ranks.source", "permission");
     }
 
     private boolean enabled() {
         return plugin.getConfig().getBoolean("ranks.enabled", true);
     }
 
-    /** Netzwerk-Pack ist geladen (Badges darstellbar) – vom Pack-Status oder der Proxy-Nachricht PACK. */
     public void networkPack(UUID id, boolean loaded) {
         if (loaded) networkPack.add(id);
         else networkPack.remove(id);
@@ -82,14 +109,29 @@ public final class Ranks implements Listener {
             networkPack.remove(e.getPlayer().getUniqueId());
     }
 
+    // ── Rang bestimmen ───────────────────────────────────────────────
+
+    public Rank rank(Player p) {
+        if ("luckperms".equalsIgnoreCase(source()) && lp != null) {
+            String group = lp.group(p);
+            for (Rank r : ranks) if (r.key.equalsIgnoreCase(group) || r.name.equalsIgnoreCase(group)) return r;
+            String pre = lp.prefix(p);
+            return new Rank(group, lp.groupDisplay(p), "", pre.isBlank() ? "<gray>" : pre + " ", "gray", lp.groupDisplay(p), group, 99);
+        }
+        for (Rank r : ranks) if (r.permission.isBlank() || p.hasPermission(r.permission)) return r;
+        return ranks.get(ranks.size() - 1);
+    }
+
     /** Badge-Key wie im LobbySystem (SidebarManager.badgeKey). */
-    public static String badgeKey(String group) {
-        String n = group == null ? "" : group.toLowerCase().replace("+", "plus").replaceAll("[^a-z]", "");
+    public static String badgeKey(Rank r) {
+        if (r.badge != null && !r.badge.isBlank()) return r.badge.trim().toLowerCase();
+        String n = (r.key + "").toLowerCase().replace("+", "plus").replaceAll("[^a-z]", "");
         return switch (n) {
             case "developer", "entwickler" -> "dev";
-            case "moderator", "srmoderator" -> "mod";
+            case "moderator" -> "mod";
+            case "srmoderator", "seniormoderator" -> "srmod";
             case "supporter", "srsupporter" -> "sup";
-            case "inhaber", "owner", "besitzer" -> "owner";
+            case "inhaber", "besitzer" -> "owner";
             case "contentcreator", "creator" -> "content";
             case "youtube", "streamer" -> "youtuber";
             case "spieler", "default", "member", "mitglied", "user" -> "none";
@@ -97,92 +139,100 @@ public final class Ranks implements Listener {
         };
     }
 
-    public static Component parse(String raw) {
-        if (raw == null || raw.isEmpty()) return Component.empty();
-        if (raw.indexOf('<') >= 0 && raw.indexOf('>') > raw.indexOf('<')) return MiniMessage.miniMessage().deserialize(raw);
-        return LegacyComponentSerializer.builder().character('&').hexColors().build().deserialize(raw.replace('§', '&'));
-    }
-
-    /** Rang vor dem Namen (mit Leerzeichen) oder leer. */
+    /** Rang vor dem Namen – Badge (mit Pack) oder Text-Prefix; leer, wenn der Rang keinen hat. */
     public Component prefix(Player p) {
-        if (!enabled() || lp == null) return Component.empty();
-        String key = badgeKey(lp.group(p));
-        String badge = BADGES.get(key);
+        if (!enabled()) return Component.empty();
+        Rank r = rank(p);
+        String badge = BADGES.get(badgeKey(r));
         if (badge != null && networkPack.contains(p.getUniqueId()) && plugin.getConfig().getBoolean("ranks.badges", true))
             return Component.text(badge, NamedTextColor.WHITE).append(Component.space());
-        Component pre = parse(lp.prefix(p));
-        return pre.equals(Component.empty()) ? pre : pre.append(Component.space());
+        String pre = r.prefix == null ? "" : r.prefix;
+        Component c = Msg.mm(pre);
+        // nur Farbe, kein Text → kein führendes Leerzeichen
+        return Msg.plain(c).isBlank() ? Component.empty() : c;
     }
 
-    /** Namensfarbe = letzte Farbe im LuckPerms-Präfix. */
     public TextColor nameColor(Player p) {
-        if (lp == null) return NamedTextColor.WHITE;
-        Component pre = parse(lp.prefix(p));
-        TextColor[] last = {null};
-        pre.iterable(net.kyori.adventure.text.ComponentIteratorType.DEPTH_FIRST).forEach(c -> {
-            if (c.color() != null) last[0] = c.color();
-        });
-        return last[0] == null ? NamedTextColor.WHITE : last[0];
+        Rank r = rank(p);
+        if (r.color == null || r.color.isBlank()) return NamedTextColor.GRAY;
+        if (r.color.startsWith("#")) {
+            TextColor t = TextColor.fromHexString(r.color);
+            return t == null ? NamedTextColor.GRAY : t;
+        }
+        NamedTextColor n = NamedTextColor.NAMES.value(r.color.toLowerCase());
+        return n == null ? NamedTextColor.GRAY : n;
+    }
+
+    /** Spielername in Rang-Farbe als MiniMessage (für Seitenleiste/Nachrichten). */
+    public String coloredName(Player p) {
+        TextColor c = nameColor(p);
+        return "<" + c.asHexString() + ">" + Msg.esc(p.getName()) + "</" + c.asHexString() + ">";
+    }
+
+    /** Prefix + Name für den Chat. */
+    public Component display(Player p) {
+        return prefix(p).append(Component.text(p.getName(), nameColor(p)));
     }
 
     public Component suffix(Player p) {
-        Component s = lp == null ? Component.empty() : parse(lp.suffix(p));
+        Component s = Component.empty();
         String tag = plugin.proxy().clanTag(p.getUniqueId());
         if (tag != null && plugin.getConfig().getBoolean("tablist.clantag", true))
-            s = s.append(Msg.mm(" <dim>[<acc>" + Msg.esc(tag) + "<dim>]"));
+            s = s.append(Msg.mm(" <dark_gray>[<yellow>" + Msg.esc(tag) + "<dark_gray>]"));
         return s;
     }
 
-    public int weight(Player p) {
-        return lp == null ? 0 : Math.max(0, Math.min(999, lp.weight(p)));
+    public int order(Player p) {
+        return Math.max(0, Math.min(999, 999 - rank(p).priority));
     }
 
-    public String rankName(Player p) {
-        return lp == null ? "" : lp.groupDisplay(p);
-    }
+    // ── Anwenden ─────────────────────────────────────────────────────
 
-    /** Alle 2 s: Tab-Name & Nametag-Teams auf allen genutzten Scoreboards. */
+    /** Alle 2 s: Tab-Name & Nametag-Teams – nur bei Änderung. */
     public void applyAll() {
         if (!enabled()) return;
         Set<Scoreboard> boards = new HashSet<>();
         boards.add(Bukkit.getScoreboardManager().getMainScoreboard());
         for (Player p : Bukkit.getOnlinePlayers()) boards.add(p.getScoreboard());
+        var gson = net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson();
         for (Player p : Bukkit.getOnlinePlayers()) {
+            Rank r = rank(p);
             Component pre = prefix(p);
             Component suf = suffix(p);
             TextColor color = nameColor(p);
-            int weight = weight(p);
-            if (!sig(p).equals(tabSig.get(p.getUniqueId()))) {
-                tabSig.put(p.getUniqueId(), sig(p));
+            String sig = gson.serialize(pre.append(suf)) + color + r.priority;
+            if (!sig.equals(tabSig.get(p.getUniqueId()))) {
+                tabSig.put(p.getUniqueId(), sig);
                 p.playerListName(pre.append(Component.text(p.getName(), color)).append(suf));
-                p.setPlayerListOrder(weight);
+                p.setPlayerListOrder(order(p));
             }
-            String name = "z" + String.format("%03d", 999 - weight) + p.getUniqueId().toString().replace("-", "").substring(0, 12);
-            String sig = net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(pre.append(suf)) + color + weight;
+            String name = "z" + String.format("%03d", r.priority) + p.getUniqueId().toString().replace("-", "").substring(0, 12);
             for (Scoreboard sb : boards) {
                 String key = System.identityHashCode(sb) + ":" + p.getUniqueId();
                 Team cur = sb.getEntryTeam(p.getName());
-                if (cur != null && cur.getName().equals(name) && sig.equals(applied.get(key))) continue;   // unverändert → nichts senden
-                applied.put(key, sig);
+                if (cur != null && cur.getName().equals(name) && sig.equals(applied.get(key))) continue;
                 if (cur != null && !cur.getName().equals(name)) {
                     if (cur.getName().startsWith("z")) cur.removeEntry(p.getName());
-                    else continue;   // fremdes Team – nicht anfassen
+                    else continue;
                 }
                 Team t = sb.getTeam(name);
                 if (t == null) t = sb.registerNewTeam(name);
                 t.prefix(pre);
                 t.suffix(suf);
-                if (color instanceof NamedTextColor nc) t.color(nc);
+                NamedTextColor nc = NamedTextColor.nearestTo(color);
+                t.color(nc);
                 if (!t.hasEntry(p.getName())) t.addEntry(p.getName());
+                applied.put(key, sig);
             }
         }
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
-        networkPack.remove(e.getPlayer().getUniqueId());
-        tabSig.remove(e.getPlayer().getUniqueId());
-        applied.keySet().removeIf(k -> k.endsWith(e.getPlayer().getUniqueId().toString()));
+        UUID id = e.getPlayer().getUniqueId();
+        networkPack.remove(id);
+        tabSig.remove(id);
+        applied.keySet().removeIf(k -> k.endsWith(id.toString()));
         Scoreboard main = Bukkit.getScoreboardManager().getMainScoreboard();
         Team t = main.getEntryTeam(e.getPlayer().getName());
         if (t != null && t.getName().startsWith("z")) {

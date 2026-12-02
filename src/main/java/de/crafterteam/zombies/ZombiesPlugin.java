@@ -78,6 +78,7 @@ public final class ZombiesPlugin extends JavaPlugin {
         pm.registerEvents(pack, this);
         pm.registerEvents(network, this);
         pm.registerEvents(ranks, this);
+        pm.registerEvents(new de.crafterteam.zombies.rank.ChatListener(this), this);
         SetupCommand setup = new SetupCommand(this);
         pm.registerEvents(setup, this);
         register("zombies", new ZombiesCommand(this));
@@ -117,6 +118,7 @@ public final class ZombiesPlugin extends JavaPlugin {
 
     public void reloadAll() {
         reloadConfig();
+        ranks.load();
         games.shutdown();
         content.load();
         maps.load();

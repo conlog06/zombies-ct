@@ -46,15 +46,45 @@ public final class Msg {
     }
 
     public static Component mm(String text) {
-        return MM.deserialize(text);
+        return MM.deserialize(legacy(text));
     }
 
     public static Component item(String text) {
-        return MM.deserialize(text).decoration(TextDecoration.ITALIC, false);
+        return MM.deserialize(legacy(text)).decoration(TextDecoration.ITALIC, false);
     }
 
     public static void send(CommandSender to, String text) {
-        to.sendMessage(MM.deserialize(prefix + text));
+        to.sendMessage(MM.deserialize(legacy(prefix + text)));
+    }
+
+    private static final java.util.regex.Pattern LEGACY = java.util.regex.Pattern.compile("[&§](#[0-9a-fA-F]{6}|[0-9a-fA-Fk-oK-OrR])");
+
+    /**
+     * Farbcodes überall erlauben: &c &l &#ff8800 (auch §) werden in MiniMessage umgewandelt.
+     * "Hose & Stiefel" bleibt unverändert, weil nach dem &amp; kein Farbcode steht.
+     */
+    public static String legacy(String s) {
+        if (s == null || (s.indexOf('&') < 0 && s.indexOf('§') < 0)) return s == null ? "" : s;
+        java.util.regex.Matcher m = LEGACY.matcher(s);
+        if (!m.find()) return s;
+        StringBuilder out = new StringBuilder();
+        m.reset();
+        while (m.find()) {
+            String c = m.group(1).toLowerCase();
+            String tag = switch (c) {
+                case "0" -> "<reset><black>"; case "1" -> "<reset><dark_blue>"; case "2" -> "<reset><dark_green>";
+                case "3" -> "<reset><dark_aqua>"; case "4" -> "<reset><dark_red>"; case "5" -> "<reset><dark_purple>";
+                case "6" -> "<reset><gold>"; case "7" -> "<reset><gray>"; case "8" -> "<reset><dark_gray>"; case "9" -> "<reset><blue>";
+                case "a" -> "<reset><green>"; case "b" -> "<reset><aqua>"; case "c" -> "<reset><red>"; case "d" -> "<reset><light_purple>";
+                case "e" -> "<reset><yellow>"; case "f" -> "<reset><white>";
+                case "k" -> "<obfuscated>"; case "l" -> "<bold>"; case "m" -> "<strikethrough>"; case "n" -> "<underlined>";
+                case "o" -> "<italic>"; case "r" -> "<reset>";
+                default -> c.startsWith("#") ? "<reset><" + c + ">" : "";
+            };
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(tag));
+        }
+        m.appendTail(out);
+        return out.toString();
     }
 
     public static String esc(String s) {

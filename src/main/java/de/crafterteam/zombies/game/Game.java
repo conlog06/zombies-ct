@@ -106,6 +106,11 @@ public final class Game {
     private State state = State.WAITING;
     private Difficulty difficulty = Difficulty.NORMAL;
     private final Map<UUID, ZPlayer> players = new LinkedHashMap<>();
+    /** Verbindung verloren – dürfen innerhalb von game.rejoin-seconds zurück. */
+    private final Map<UUID, ZPlayer> disconnected = new LinkedHashMap<>();
+    private final Map<UUID, Long> disconnectedAt = new HashMap<>();
+    private final Map<UUID, Long> pingCooldown = new HashMap<>();
+    private final List<Entity> leaderboard = new ArrayList<>();
     private final Set<String> openRooms = new HashSet<>();
     private final Set<String> openDoors = new HashSet<>();
     private final Map<String, Integer> windowStage = new HashMap<>();
@@ -292,6 +297,7 @@ public final class Game {
             }
         }
         spawnHolograms();
+        showLeaderboard();
     }
 
     private void spawnHolograms() {
@@ -456,6 +462,149 @@ public final class Game {
         if (players.isEmpty() && state != State.WAITING) end(false);
     }
 
+    /** Verbindungsabbruch während der Runde: Fortschritt (Gold, Waffen, Perks) bleibt erhalten. */
+    public void disconnect(Player p) {
+        ZPlayer z = players.remove(p.getUniqueId());
+        if (z == null) return;
+        if (z.downedLabel != null) z.downedLabel.remove();
+        z.downedLabel = null;
+        if (z.state == ZPlayer.State.DOWNED) z.state = ZPlayer.State.DEAD;
+        disconnected.put(z.id, z);
+        disconnectedAt.put(z.id, System.currentTimeMillis());
+        p.hideBossBar(bar);
+        int secs = plugin.getConfig().getInt("game.rejoin-seconds", 180);
+        broadcast("<acc>" + Msg.esc(z.name) + " <mut>hat die Verbindung verloren – kann innerhalb von " + secs / 60 + " Min. zurückkommen.");
+        if (players.isEmpty()) end(false);
+        else if (alivePlayers().isEmpty()) end(false);
+    }
+
+    /** @return true, wenn der Spieler in diese laufende Partie zurückgeholt wurde */
+    public boolean rejoin(Player p) {
+        ZPlayer z = disconnected.get(p.getUniqueId());
+        if (z == null || state != State.RUNNING) return false;
+        disconnected.remove(z.id);
+        disconnectedAt.remove(z.id);
+        players.put(z.id, z);
+        resetPlayer(p);
+        Location to = map.spawn();
+        for (ZPlayer o : alivePlayers()) if (o != z && o.player() != null) {
+            to = o.player().getLocation();
+            break;
+        }
+        if (z.state != ZPlayer.State.DEAD) z.state = ZPlayer.State.ALIVE;
+        p.teleport(to);
+        if (z.state == ZPlayer.State.DEAD) p.setGameMode(GameMode.SPECTATOR);
+        else {
+            if (z.perks.contains(Perk.ZAEHEIT)) {
+                AttributeInstance mh = p.getAttribute(Attribute.MAX_HEALTH);
+                if (mh != null) mh.setBaseValue(30);
+            }
+            renderInventory(z);
+        }
+        p.setScoreboard(board);
+        p.showBossBar(bar);
+        plugin.pack().send(p);
+        broadcast("<ok>" + Msg.esc(z.name) + " ist zurück! <mut>(" + Msg.num(z.gold) + " Gold, Waffen & Perks erhalten)");
+        return true;
+    }
+
+    private void expireDisconnected() {
+        if (disconnected.isEmpty()) return;
+        long limit = plugin.getConfig().getInt("game.rejoin-seconds", 180) * 1000L;
+        var it = disconnected.values().iterator();
+        while (it.hasNext()) {
+            ZPlayer z = it.next();
+            if (System.currentTimeMillis() - disconnectedAt.getOrDefault(z.id, 0L) > limit) {
+                plugin.stats().record(z, round, false, false);
+                disconnectedAt.remove(z.id);
+                it.remove();
+            }
+        }
+    }
+
+    /** F-Taste: Ort oder Gegner für das ganze Team markieren. */
+    public void ping(ZPlayer z, Player p) {
+        long now = Bukkit.getCurrentTick();
+        if (pingCooldown.getOrDefault(z.id, 0L) > now || !z.alive()) return;
+        pingCooldown.put(z.id, now + 30);
+        Location eye = p.getEyeLocation();
+        double dist = plugin.combat().blockDistance(eye, eye.getDirection(), 60);
+        var hit = p.getWorld().rayTraceEntities(eye, eye.getDirection(), dist, 0.4, e -> horde.get(e) != null);
+        String who = plugin.ranks().coloredName(p);
+        if (hit != null && hit.getHitEntity() instanceof LivingEntity le) {
+            le.setGlowing(true);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (le.isValid() && horde.get(le) != null && !horde.isGlowingLast(le)) le.setGlowing(false);
+            }, 100L);
+            MobType t = horde.type(le);
+            for (ZPlayer o : players.values()) {
+                Player op = o.player();
+                if (op == null) continue;
+                op.sendActionBar(Msg.mm("<blood>⚠ " + who + " <mut>markiert <txt>" + (t == null ? "Gegner" : t.name)));
+                op.playSound(op.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f, 0.6f);
+            }
+            return;
+        }
+        Location at = eye.clone().add(eye.getDirection().multiply(Math.max(1, dist - 0.3)));
+        TextDisplay marker = text(at.clone().add(0, 0.6, 0), "<acc><b>⬇</b>\n" + who);
+        for (ZPlayer o : players.values()) {
+            Player op = o.player();
+            if (op == null) continue;
+            int m = (int) Math.round(op.getLocation().distance(at));
+            op.sendActionBar(Msg.mm("<acc>📍 " + who + " <mut>markiert eine Stelle <dim>(" + m + " m)"));
+            op.playSound(op.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.7f, 1.4f);
+        }
+        marker.setViewRange(2f);
+        marker.setSeeThrough(true);
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int i;
+
+            @Override
+            public void run() {
+                if (++i > 16 || !marker.isValid()) {
+                    marker.remove();
+                    cancel();
+                    return;
+                }
+                at.getWorld().spawnParticle(Particle.END_ROD, at, 4, 0.05, 0.4, 0.05, 0.01);
+            }
+        }.runTaskTimer(plugin, 0L, 5L);
+    }
+
+    // ── Bestenliste in der Wartelobby ────────────────────────────────
+
+    private void showLeaderboard() {
+        clearLeaderboard();
+        if (!plugin.getConfig().getBoolean("leaderboard.enabled", true)) return;
+        Location spawn = map.spawn();
+        if (spawn == null) return;
+        org.bukkit.util.Vector dir = spawn.getDirection().setY(0);
+        if (dir.lengthSquared() < 0.01) dir = new org.bukkit.util.Vector(0, 0, 1);
+        Location at = spawn.clone().add(dir.normalize().multiply(3)).add(0, 2.4, 0);
+        if (!at.getBlock().isPassable()) at = spawn.clone().add(0, 2.6, 0);
+        StringBuilder sb = new StringBuilder("<acc><b>🏆 Bestenliste</b> <dim>– beste Runde\n");
+        int i = 1;
+        for (var e : plugin.stats().top(5)) {
+            String medal = switch (i) {
+                case 1 -> "<#FFD700>";
+                case 2 -> "<#C0C0C0>";
+                case 3 -> "<#CD7F32>";
+                default -> "<mut>";
+            };
+            sb.append("\n").append(medal).append(i++).append(". <txt>").append(Msg.esc(e.name)).append(" <dim>– <blood>Runde ").append(e.bestRound)
+                    .append(" <dim>· <ok>").append(e.wins).append(" Siege");
+        }
+        if (i == 1) sb.append("\n<mut>Noch keine Partien gespielt – sei der Erste!");
+        TextDisplay t = text(at, sb.toString());
+        t.setViewRange(1f);
+        leaderboard.add(t);
+    }
+
+    private void clearLeaderboard() {
+        for (Entity e : leaderboard) e.remove();
+        leaderboard.clear();
+    }
+
     private void resetPlayer(Player p) {
         p.setGameMode(GameMode.ADVENTURE);
         p.getInventory().clear();
@@ -509,6 +658,7 @@ public final class Game {
         state = State.RUNNING;
         startedAt = System.currentTimeMillis();
         resetMap();
+        clearLeaderboard();
         Location spawn = map.spawn();
         int startGold = plugin.getConfig().getInt("game.start-gold", 0);
         for (ZPlayer z : players.values()) {
@@ -605,6 +755,9 @@ public final class Game {
                 p.getInventory().clear();
             }
             for (ZPlayer z : players.values()) plugin.stats().record(z, round, win, true);
+            for (ZPlayer z : disconnected.values()) plugin.stats().record(z, round, false, false);
+            disconnected.clear();
+            disconnectedAt.clear();
             plugin.stats().saveAsync();
             plugin.lobbyBridge().pushStats(players.values());
             playSound(win ? Sound.UI_TOAST_CHALLENGE_COMPLETE : Sound.ENTITY_WITHER_DEATH, 0.7f);
@@ -639,6 +792,7 @@ public final class Game {
         }
         for (Entity e : holograms) e.remove();
         holograms.clear();
+        clearLeaderboard();
         if (task != null) task.cancel();
     }
 
@@ -676,6 +830,7 @@ public final class Game {
                 countdown--;
             }
             case RUNNING -> {
+                if (tickCount % 20 == 0) expireDisconnected();
                 if (nextRoundAt > 0 && now >= nextRoundAt) nextRound();
                 horde.tick(now);
                 tickPlayers(now);
@@ -1478,12 +1633,14 @@ public final class Game {
             lines.add("<mut>Strom: " + (power ? "<acc>⚡ an" : "<dim>aus"));
             lines.add("");
             for (ZPlayer z : players.values()) {
-                String st = switch (z.state) {
-                    case ALIVE -> "<ok>";
-                    case DOWNED -> "<acc>";
-                    case DEAD -> "<blood>";
+                Player zp = z.player();
+                String nm = zp != null ? plugin.ranks().coloredName(zp) : Msg.esc(z.name);
+                String mark = switch (z.state) {
+                    case ALIVE -> "<ok>●";
+                    case DOWNED -> "<acc>✚";
+                    case DEAD -> "<blood>☠";
                 };
-                lines.add(st + Msg.esc(z.name) + " <g>" + Msg.num(z.gold));
+                lines.add(mark + " " + nm + " <g>" + Msg.num(z.gold));
             }
             lines.add("");
             long secs = startedAt == 0 ? 0 : (System.currentTimeMillis() - startedAt) / 1000;

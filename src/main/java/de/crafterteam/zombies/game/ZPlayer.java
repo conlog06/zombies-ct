@@ -21,6 +21,8 @@ public final class ZPlayer {
     public int gold, goldTotal, kills, downs, revives, deaths, headshots;
     public State state = State.ALIVE;
     public boolean recorded;
+    public int combo;
+    public long lastKill;
     public final WeaponSlot[] slots = new WeaponSlot[4];
     public final Set<Perk> perks = EnumSet.noneOf(Perk.class);
     public int armorUpper, armorLower;      // 0 = keine, 1 Leder, 2 Gold, 3 Eisen, 4 Diamant

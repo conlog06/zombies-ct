@@ -24,6 +24,9 @@ permissions:
   zombies.difficulty:
     description: Schwierigkeit wählen, auch wenn man nicht der erste Spieler ist
     default: op
+  zombies.chat.color:
+    description: Farbcodes (&c &l &#rrggbb) im Chat
+    default: op
   zombies.vip:
     description: Mehr Coins am Ende einer Partie (rewards.vip-multiplier)
     default: false

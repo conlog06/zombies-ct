@@ -106,6 +106,7 @@ public final class Network implements Listener {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (p.isOnline()) plugin.pack().send(p);
         }, 30L);
+        if (plugin.games().tryRejoin(p)) return;
         if (!serverMode()) return;
         p.setGameMode(GameMode.ADVENTURE);
         p.getInventory().clear();

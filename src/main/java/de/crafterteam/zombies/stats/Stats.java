@@ -47,6 +47,19 @@ public final class Stats {
         return e;
     }
 
+    /** Beste Spieler: höchste Runde, dann Siege, dann Kills. */
+    public java.util.List<Entry> top(int n) {
+        java.util.List<Entry> all = new java.util.ArrayList<>();
+        for (String k : yaml.getKeys(false)) {
+            try {
+                all.add(get(UUID.fromString(k)));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        all.sort((a, b) -> a.bestRound != b.bestRound ? b.bestRound - a.bestRound : a.wins != b.wins ? b.wins - a.wins : b.kills - a.kills);
+        return all.subList(0, Math.min(n, all.size()));
+    }
+
     public UUID byName(String name) {
         for (String k : yaml.getKeys(false)) if (name.equalsIgnoreCase(yaml.getString(k + ".name"))) return UUID.fromString(k);
         return null;

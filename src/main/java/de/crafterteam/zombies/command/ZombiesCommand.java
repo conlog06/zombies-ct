@@ -84,12 +84,30 @@ public final class ZombiesCommand implements TabExecutor {
                 }
             }
             case "gold" -> {
-                if (!s.hasPermission("zombies.admin") || p == null) return true;
-                Game g = plugin.games().get(p);
-                if (g == null || g.zp(p) == null) return true;
-                int amount = a.length > 1 ? Integer.parseInt(a[1]) : 10000;
-                g.zp(p).addGold(amount);
-                Msg.send(p, "<g>+" + amount + " Gold <dim>(Test)");
+                // /zombies gold [spieler] [menge]  (Reihenfolge egal)
+                if (!s.hasPermission("zombies.admin")) return true;
+                Player target = p;
+                int amount = 10000;
+                for (int i = 1; i < a.length; i++) {
+                    try {
+                        amount = Integer.parseInt(a[i]);
+                    } catch (NumberFormatException e) {
+                        Player t = Bukkit.getPlayerExact(a[i]);
+                        if (t == null) {
+                            Msg.send(s, "<bad>Spieler " + Msg.esc(a[i]) + " nicht gefunden.");
+                            return true;
+                        }
+                        target = t;
+                    }
+                }
+                if (target == null) return true;
+                Game g = plugin.games().get(target);
+                if (g == null || g.zp(target) == null) {
+                    Msg.send(s, "<bad>" + Msg.esc(target.getName()) + " ist in keiner Partie.");
+                    return true;
+                }
+                g.zp(target).addGold(amount);
+                Msg.send(s, "<g>+" + Msg.num(amount) + " Gold <mut>für " + Msg.esc(target.getName()) + " <dim>(Test)");
             }
             case "stats" -> {
                 UUID id;
@@ -136,6 +154,7 @@ public final class ZombiesCommand implements TabExecutor {
             if (s.hasPermission("zombies.admin")) subs.addAll(List.of("stop", "gold"));
             return subs.stream().filter(x -> x.startsWith(a[0].toLowerCase())).toList();
         }
+        if (a.length == 2 && a[0].equalsIgnoreCase("gold")) return null;
         if (a.length == 2 && List.of("join", "stop", "start").contains(a[0].toLowerCase()))
             return plugin.games().all().stream().map(g -> g.map.id).filter(x -> x.startsWith(a[1].toLowerCase())).toList();
         return null;

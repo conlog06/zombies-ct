@@ -90,7 +90,14 @@ public final class GameManager {
         Game best = games.stream().filter(Game::joinable)
                 .max(Comparator.comparingInt(Game::playerCount)).orElse(null);
         if (best == null) {
-            Msg.send(p, "<bad>Gerade ist keine Partie frei. <mut>Versuche es gleich noch einmal.");
+            Msg.send(p, games.isEmpty() ? "<bad>Kein Zombies-Spielmodus verfügbar." : "<bad>Gerade ist keine Partie frei.");
+            // Spielmodus-Server: zurück zur Lobby statt im Leeren zu stehen
+            if (plugin.network().serverMode() && plugin.getConfig().getBoolean("server-mode.no-game-to-lobby", true)) {
+                Msg.send(p, "<mut>Du wirst zur Lobby geschickt …");
+                org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (p.isOnline() && get(p) == null && !plugin.network().toLobbyServer(p)) plugin.network().toFallback(p);
+                }, 40L);
+            }
             return false;
         }
         return join(p, best);
@@ -110,6 +117,12 @@ public final class GameManager {
             changed();
         }
         return ok;
+    }
+
+    /** Wiedereinstieg nach Verbindungsabbruch. @return true wenn der Spieler zurück in seiner Partie ist */
+    public boolean tryRejoin(Player p) {
+        for (Game g : games) if (g.rejoin(p)) return true;
+        return false;
     }
 
     /** Wunsch aus der Lobby (LobbySystem → Lobby-Auswahl). */

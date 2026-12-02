@@ -312,7 +312,12 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onSwap(PlayerSwapHandItemsEvent e) {
-        if (game(e.getPlayer()) != null) e.setCancelled(true);
+        Game g = game(e.getPlayer());
+        if (g == null) return;
+        e.setCancelled(true);
+        // F = Ort / Gegner für das Team markieren
+        ZPlayer z = g.zp(e.getPlayer());
+        if (z != null && g.state() == Game.State.RUNNING) g.ping(z, e.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.LOW)
@@ -323,6 +328,15 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         Game g = game(e.getPlayer());
-        if (g != null) g.leave(e.getPlayer(), false);
+        if (g == null) return;
+        if (g.state() == Game.State.RUNNING && plugin.getConfig().getInt("game.rejoin-seconds", 180) > 0) g.disconnect(e.getPlayer());
+        else g.leave(e.getPlayer(), false);
+    }
+
+    /** Vanilla loggt jeden Tod eines benannten Mobs – Namen kurz vorher entfernen (spart Log & Leistung). */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onLethal(EntityDamageEvent e) {
+        if (e.getEntity() instanceof Player || !(e.getEntity() instanceof LivingEntity le)) return;
+        if (e.getFinalDamage() >= le.getHealth() && le.customName() != null && gameOf(le) != null) le.customName(null);
     }
 }
