@@ -179,6 +179,40 @@ public final class GameManager {
     }
 
     public void changed() {
-        // Die Lobby-Brücke liest den Zustand regelmäßig selbst – hier nur ein Haken für spätere Erweiterungen.
+        // Die Lobby-Brücke liest den Zustand regelmäßig selbst. Hier: Tab/Sichtbarkeit pro Map aktualisieren.
+        org.bukkit.Bukkit.getScheduler().runTask(plugin, this::refreshVisibility);
+    }
+
+    /** Gruppe eines Spielers: Partie-ID (Spieler oder Zuschauer), 0 = in keiner Partie. */
+    public int group(Player p) {
+        for (Game g : games) if (g.zp(p) != null || g.isSpectator(p)) return g.id;
+        return 0;
+    }
+
+    /**
+     * Pro Map eigene Tab-Liste: Spieler sehen nur Mitspieler/Zuschauer ihrer Partie (auch nicht in der Welt).
+     * Wer in keiner Partie ist, sieht nur andere ohne Partie. Abschaltbar: tablist.per-game: false
+     */
+    public void refreshVisibility() {
+        boolean perGame = plugin.getConfig().getBoolean("tablist.per-game", true);
+        java.util.List<Player> online = new java.util.ArrayList<>(org.bukkit.Bukkit.getOnlinePlayers());
+        java.util.Map<Player, Integer> grp = new java.util.HashMap<>();
+        for (Player p : online) grp.put(p, perGame ? group(p) : 0);
+        for (Player viewer : online) {
+            if (viewer.hasPermission("zombies.seeall") && viewer.getGameMode() == org.bukkit.GameMode.CREATIVE) continue;
+            for (Player other : online) {
+                if (viewer == other) continue;
+                boolean show = grp.get(viewer).equals(grp.get(other));
+                boolean sees = viewer.canSee(other);
+                if (show && !sees) viewer.showPlayer(plugin, other);
+                else if (!show && sees) viewer.hidePlayer(plugin, other);
+            }
+        }
+    }
+
+    /** Partie-Kollegen (für Chat pro Map). */
+    public boolean sameGroup(Player a, Player b) {
+        if (!plugin.getConfig().getBoolean("tablist.per-game", true)) return true;
+        return group(a) == group(b);
     }
 }

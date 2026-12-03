@@ -76,6 +76,12 @@ Server starten – er wird automatisch in `Sackgasse` umbenannt, konvertiert und
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
 
+## Neu in 1.6
+
+- **Pro Map eigene Tab-Liste**: Wer in einer Partie ist, sieht im Tab (und in der Welt) nur Mitspieler und Zuschauer
+  seiner Map. Join-/Leave-Meldungen und – bei eigenem Chat-Format – auch der Chat bleiben pro Map (`tablist.per-game`, `chat.per-game`).
+- LobbySystem 2.12: Navigator-Eintrag „Zombies“ öffnet eine **Map-Auswahl** wie bei MissileWars.
+
 ## Neu in 1.5
 
 - **Neue Map „Sackgasse“** (Dead End) – komplett eingerichtet, wird beim Start automatisch importiert.

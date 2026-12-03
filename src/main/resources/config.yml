@@ -153,6 +153,9 @@ scoreboard:
 
 tablist:
   clantag: true
+  # Pro Map eigene Tab-Liste: Spieler sehen (im Tab & in der Welt) nur ihre Partie. Admins im Kreativmodus
+  # mit zombies.seeall sehen alle.
+  per-game: true
 
 # Ränge wie im LobbySystem: erster Rang, dessen Permission der Spieler hat (Reihenfolge = Wertigkeit).
 # source: permission (lobbysystem.rank.<key>, wie im LobbySystem) oder luckperms (Hauptgruppe = key).
@@ -185,6 +188,8 @@ ranks:
 # dort in chat.format.ignored-servers z. B. 'Zombies*' eintragen.
 chat:
   enabled: true
+  # Chat pro Map: Nachrichten gehen nur an die eigene Partie (nur wenn das BungeeSystem den Chat hier nicht formatiert)
+  per-game: true
   format: '{name} <dark_gray>»</dark_gray> <gray>{message}'
 
 # Bestenliste (Hologramm) in der Wartelobby

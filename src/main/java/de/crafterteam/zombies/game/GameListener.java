@@ -330,6 +330,11 @@ public final class GameListener implements Listener {
     }
 
     @EventHandler
+    public void onServerJoin(org.bukkit.event.player.PlayerJoinEvent e) {
+        plugin.games().changed();
+    }
+
+    @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         Game sp = plugin.games().spectating(e.getPlayer());
         if (sp != null) sp.unspectate(e.getPlayer());

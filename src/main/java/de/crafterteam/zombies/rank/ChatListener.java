@@ -27,6 +27,14 @@ public final class ChatListener implements Listener {
     public void onChat(AsyncChatEvent e) {
         if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
         var p = e.getPlayer();
+        if (plugin.getConfig().getBoolean("chat.per-game", true)) {
+            // Chat pro Map: nur Mitspieler & Zuschauer derselben Partie (Konsole sieht alles)
+            try {
+                e.viewers().removeIf(v -> v instanceof org.bukkit.entity.Player o && !o.equals(p) && !plugin.games().sameGroup(p, o));
+            } catch (RuntimeException ignored) {
+                // Partie-Daten ändern sich gerade – dann eben an alle
+            }
+        }
         String raw = Msg.plain(e.message());
         boolean colors = p.hasPermission("zombies.chat.color") || p.hasPermission("lobbysystem.chat.color") || p.hasPermission("bungeesystem.chat.color");
         Component msg = colors ? Msg.mm(Msg.legacy(Msg.esc(raw))) : Component.text(raw);

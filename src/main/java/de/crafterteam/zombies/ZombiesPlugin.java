@@ -90,6 +90,7 @@ public final class ZombiesPlugin extends JavaPlugin {
             ranks.start();
             games.load();
             if (network.serverMode()) for (Player p : Bukkit.getOnlinePlayers()) games.quickJoin(p);
+            Bukkit.getScheduler().runTaskTimer(this, games::refreshVisibility, 40L, 40L);
         });
         getLogger().info("Zombies " + getPluginMeta().getVersion() + " aktiviert.");
     }
