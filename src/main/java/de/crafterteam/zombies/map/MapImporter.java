@@ -24,9 +24,80 @@ import java.util.Set;
  */
 public final class MapImporter {
 
-    public static final Set<String> TEMPLATES = Set.of("einkaufszentrum");
+    public static final Set<String> TEMPLATES = Set.of("einkaufszentrum", "sackgasse");
 
     private MapImporter() {
+    }
+
+    /** Ziel-Weltordner einer Vorlage (Einkaufszentrum: config import.world-folder). */
+    public static String folder(ZombiesPlugin plugin, String id, YamlConfiguration tpl) {
+        if (id.equals("einkaufszentrum")) return plugin.getConfig().getString("import.world-folder", "Zombies");
+        String key = "import.folders." + id;
+        if (plugin.getConfig().isString(key)) return plugin.getConfig().getString(key);
+        return tpl.getString("folder", id);
+    }
+
+    public static List<String> aliases(String id, YamlConfiguration tpl) {
+        List<String> a = new ArrayList<>(tpl.getStringList("folder-aliases"));
+        if (id.equals("einkaufszentrum")) a.addAll(List.of("Zombies_Map_NecroAestasia", "Zombies_Map_NecroAestasia-main"));
+        return a;
+    }
+
+    /** Ergebnis eines Imports – message für Spieler/Konsole (MiniMessage). */
+    public record Result(ZMap map, String message) {
+    }
+
+    /**
+     * Vorlage in eine Welt importieren: Ordner finden (auch unter anderem Namen oder in world/dimensions),
+     * laden/konvertieren, Bau-Änderungen anwenden, Map speichern.
+     */
+    public static Result importTemplate(ZombiesPlugin plugin, String id, String worldName, boolean force) {
+        YamlConfiguration tpl = template(plugin, id);
+        if (tpl == null) return new Result(null, "<bad>Vorlage " + id + " fehlt im Plugin.");
+        if (worldName == null || worldName.isBlank()) worldName = folder(plugin, id, tpl);
+        StringBuilder info = new StringBuilder();
+        World w = de.crafterteam.zombies.util.Worlds.find(worldName);
+        if (w == null) {
+            try {
+                String moved = de.crafterteam.zombies.util.Worlds.rescue(worldName, aliases(id, tpl).toArray(new String[0]));
+                if (moved != null && !moved.isEmpty()) info.append("<mut>").append(moved).append(". ");
+            } catch (java.io.IOException ex) {
+                return new Result(null, "<bad>Ordner konnte nicht verschoben werden: " + ex.getMessage());
+            }
+            if (!de.crafterteam.zombies.util.Worlds.exists(worldName))
+                return new Result(null, "<bad>Weltordner <txt>" + worldName + "</txt> nicht gefunden. <mut>Lege den Ordner (mit level.dat und region/) in den Server-Ordner.");
+            w = de.crafterteam.zombies.util.Worlds.load(worldName);
+            if (w == null) return new Result(null, "<bad>Welt " + worldName + " konnte nicht geladen werden – siehe Konsole.");
+        }
+        if (plugin.maps().get(id) != null && !force)
+            return new Result(plugin.maps().get(id), "<bad>Map " + id + " ist schon eingerichtet. <mut>Neu importieren: /zsetup import " + id + " " + worldName + " neu");
+        int edits = applyEdits(w, tpl.getStringList("edits"));
+        ZMap m = build(id, tpl, w);
+        w.save();
+        plugin.maps().add(m);
+        plugin.maps().save(m);
+        return new Result(m, info + "<ok>Map <txt>" + m.display + "</txt> importiert: " + m.rooms.size() + " Räume, " + m.doors.size() + " Türen, "
+                + m.windows.size() + " Fenster, " + m.shops.size() + " Shops <dim>(" + edits + " Bau-Änderungen)");
+    }
+
+    /** Beim Start: Vorlagen, deren Weltordner im Server liegt, aber noch nicht eingerichtet sind, automatisch importieren. */
+    public static void autoImport(ZombiesPlugin plugin) {
+        if (!plugin.getConfig().getBoolean("import.auto", true)) return;
+        for (String id : TEMPLATES) {
+            if (plugin.maps().get(id) != null) continue;
+            boolean known = false;
+            for (ZMap m : plugin.maps().all()) known |= id.equals(m.template);
+            if (known) continue;
+            YamlConfiguration tpl = template(plugin, id);
+            if (tpl == null) continue;
+            String target = folder(plugin, id, tpl);
+            boolean found = de.crafterteam.zombies.util.Worlds.exists(target);
+            for (String a : aliases(id, tpl)) found |= de.crafterteam.zombies.util.Worlds.exists(a);
+            if (!found) continue;
+            plugin.getLogger().info("Neue Map gefunden – importiere Vorlage " + id + " …");
+            Result r = importTemplate(plugin, id, target, false);
+            plugin.getLogger().info(de.crafterteam.zombies.util.Msg.plain(de.crafterteam.zombies.util.Msg.mm(r.message())));
+        }
     }
 
     public static YamlConfiguration template(ZombiesPlugin plugin, String id) {
@@ -146,6 +217,7 @@ public final class MapImporter {
             s.y = v.getBlockY();
             s.z = v.getBlockZ();
             ZMap.readFrame(s, c.getString("frame"));
+            ZMap.readExtra(s, c);
             m.shops.put(k, s);
         }
         ZMap.readElevators(m, y.getConfigurationSection("elevators"));

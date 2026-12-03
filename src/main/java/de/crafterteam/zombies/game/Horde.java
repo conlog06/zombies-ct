@@ -62,7 +62,7 @@ public final class Horde {
         Location front, inside;
         boolean entered, shield;
         int breakProgress;
-        long spawned, lastNear, nextPath;
+        long spawned, lastNear, nextPath, climbAt;
         boolean glowing;
         final Map<String, Long> next = new HashMap<>();
 
@@ -385,6 +385,16 @@ public final class Horde {
                     mob.getPathfinder().moveTo(m.inside, 1.2);
                 }
                 if (e.getLocation().distanceSquared(m.inside) < 2.5) enter(m);
+                else if (m.front != null && e.getLocation().distanceSquared(m.front) < 4.0) {
+                    // Fenster offen, aber Gegner passt nicht durch (Sims, große Gegner) → kurz danach durchklettern
+                    if (m.climbAt == 0) m.climbAt = now + 30;
+                    else if (now >= m.climbAt) {
+                        e.getWorld().spawnParticle(org.bukkit.Particle.BLOCK, e.getLocation().add(0, 1, 0), 12, 0.3, 0.5, 0.3,
+                                org.bukkit.Material.OAK_PLANKS.createBlockData());
+                        e.teleport(m.inside.clone().setDirection(m.inside.toVector().subtract(m.front.toVector())));
+                        enter(m);
+                    }
+                }
             } else enter(m);
             if (now - m.spawned > 20L * plugin.getConfig().getInt("game.stuck-seconds", 45) && m.inside != null) {
                 e.teleport(m.inside);

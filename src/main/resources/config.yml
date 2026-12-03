@@ -89,6 +89,11 @@ game:
   ultimate-needs-power: true
   lucky-pool: [sturmgewehr, schrotflinte, praezisionsgewehr, raketenwerfer, flammenwerfer, blitzschleuder,
                frostkanone, giftpfeilrohr, wasserwerfer, goldgraeber, schockfaust]
+  # Wandernde Glückskiste: Maps mit mehreren Truhen haben immer nur EINE aktive (Deckel offen, Partikel).
+  # Nach min–max Öffnungen zieht sie in eine andere Truhe um.
+  lucky-moves:
+    min: 3
+    max: 6
 
 # Anpassung an die Spielerzahl (1 = nur mit /zombies start). Ab 3 Spielern normal.
 #   mobs = Anzahl Gegner je Welle, health = Leben normaler Gegner, boss-health = Leben der Bosse,
@@ -130,10 +135,15 @@ powerups:
   instakill-seconds: 10
   doublegold-seconds: 30
 
-# /zsetup import einkaufszentrum: Name des Weltordners im Server-Ordner.
-# Liegt dort noch der Original-Ordner "Zombies_Map_NecroAestasia", wird er automatisch so umbenannt.
+# Fertige Maps (Vorlagen im Plugin). Weltordner in den Server-Ordner legen (neben "world") –
+# beim Start werden neue Maps automatisch importiert (auto: true), sonst /zsetup import <vorlage>.
+#   einkaufszentrum: Ordner "Zombies" (der Original-Ordner "Zombies_Map_NecroAestasia" wird automatisch umbenannt)
+#   sackgasse:       Ordner "Sackgasse" ("Zombies Dead End World" wird automatisch umbenannt)
 import:
+  auto: true
   world-folder: Zombies
+  folders:
+    sackgasse: Sackgasse
 
 # Maps, die nicht gestartet werden sollen
 disabled-maps: []

@@ -28,6 +28,11 @@ public final class GameManager {
     public void load() {
         shutdown();
         nextId = 1;
+        try {
+            de.crafterteam.zombies.map.MapImporter.autoImport(plugin);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("Automatischer Map-Import fehlgeschlagen: " + ex.getMessage());
+        }
         for (ZMap m0 : new ArrayList<>(plugin.maps().all())) {
             ZMap m = m0;
             if (plugin.getConfig().getStringList("disabled-maps").contains(m.id)) continue;
@@ -103,14 +108,38 @@ public final class GameManager {
         return join(p, best);
     }
 
-    public boolean join(Player p, Game g) {
+    public Game spectating(Player p) {
+        for (Game g : games) if (g.isSpectator(p)) return g;
+        return null;
+    }
+
+    /** Zuschauen (volle oder laufende Partie). */
+    public boolean spectate(Player p, Game g) {
         Game cur = get(p);
         if (cur == g) return true;
         if (cur != null) cur.leave(p, false);
+        Game sp = spectating(p);
+        if (sp != null) sp.unspectate(p);
+        boolean ok = g.spectate(p);
+        if (ok) changed();
+        return ok;
+    }
+
+    public boolean join(Player p, Game g) {
+        Game cur = get(p);
+        if (cur == g) return true;
         if (!g.joinable()) {
-            Msg.send(p, "<bad>Diese Partie läuft bereits oder ist voll.");
+            // Voll / läuft schon: warnen und Zuschauen anbieten
+            String why = g.state() == Game.State.RUNNING ? "läuft gerade <dim>(Runde " + g.round() + ")" : "ist voll <dim>(" + g.playerCount() + "/" + g.maxPlayers() + ")";
+            Msg.send(p, "<bad>⚠ " + Msg.esc(g.map.display) + " " + why + "<bad>. "
+                    + "<click:run_command:'/zombies spectate " + g.map.id + "'><hover:show_text:'<mut>Als Zuschauer beitreten'><info>[Zuschauen]</info></hover></click> "
+                    + "<click:run_command:'/zombies maps'><hover:show_text:'<mut>Andere Map wählen'><pri>[Andere Map]</pri></hover></click>");
+            p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_VILLAGER_NO, 0.8f, 1f);
             return false;
         }
+        if (cur != null) cur.leave(p, false);
+        Game sp = spectating(p);
+        if (sp != null) sp.unspectate(p);
         boolean ok = g.join(p);
         if (ok) {
             Msg.send(p, "<ok>Du bist <pri>" + Msg.esc(g.map.display) + " <mut>(" + g.theme.name + ")<ok> beigetreten.");
@@ -129,13 +158,22 @@ public final class GameManager {
     public void joinRequested(Player p, int lobbyId) {
         Game g = byId(lobbyId);
         if (g != null && g.joinable()) join(p, g);
-        else quickJoin(p);
+        else if (g != null && g.state() != Game.State.ENDING) {
+            // In der Lobby "Zuschauen" gewählt (Partie voll oder läuft)
+            Msg.send(p, "<mut>" + Msg.esc(g.map.display) + " ist voll oder läuft schon – du schaust zu.");
+            spectate(p, g);
+        } else quickJoin(p);
     }
 
     public void leave(Player p) {
         Game g = get(p);
         if (g != null) {
             g.leave(p, false);
+            changed();
+        }
+        Game sp = spectating(p);
+        if (sp != null) {
+            sp.unspectate(p);
             changed();
         }
     }

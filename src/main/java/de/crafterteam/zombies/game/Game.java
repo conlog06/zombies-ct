@@ -110,6 +110,8 @@ public final class Game {
     private final Map<UUID, ZPlayer> disconnected = new LinkedHashMap<>();
     private final Map<UUID, Long> disconnectedAt = new HashMap<>();
     private final Map<UUID, Long> pingCooldown = new HashMap<>();
+    /** Zuschauer (volle oder laufende Partie) – zählen nicht als Spieler. */
+    private final Set<UUID> spectators = new HashSet<>();
     private final List<Entity> leaderboard = new ArrayList<>();
     private final Set<String> openRooms = new HashSet<>();
     private final Set<String> openDoors = new HashSet<>();
@@ -119,6 +121,10 @@ public final class Game {
     private final Map<String, java.util.List<Entity>> doorHolos = new HashMap<>();
     private final List<Drop> drops = new ArrayList<>();
     private final Map<String, LuckyRoll> lucky = new HashMap<>();
+    /** Wandernde Glückskiste: nur eine Kiste ist aktiv, nach einigen Öffnungen zieht sie um. */
+    private final Map<String, TextDisplay> luckyHolo = new HashMap<>();
+    private String luckyActive;
+    private int luckyUses, luckyMoveAt;
     public final Horde horde;
     private GameMap orientation;
     private final Atmosphere atmosphere;
@@ -297,6 +303,8 @@ public final class Game {
             }
         }
         spawnHolograms();
+        luckyActive = null;
+        moveLucky(false);
         showLeaderboard();
     }
 
@@ -306,16 +314,43 @@ public final class Game {
         doorHolos.clear();
         World w = world();
         if (w == null) return;
+        luckyHolo.clear();
         for (ZMap.Shop s : map.shops.values()) {
             String[] text = shopText(s);
+            if (s.type == ZMap.ShopType.LUCKY) {
+                TextDisplay t = text(luckyCenter(s).add(0, 1.35, 0), text[0] + "\n" + text[1]);
+                holograms.add(t);
+                luckyHolo.put(s.id, t);
+                continue;
+            }
             if (s.frame) {
                 // Itemrahmen des Erbauers: Ware in den Rahmen, Schild knapp darüber
                 ItemStack icon = shopIcon(s);
+                boolean found = false;
                 for (Entity e : w.getNearbyEntities(s.loc(w).add(0, 0.5, 0), 0.7, 0.7, 0.7)) {
                     if (e instanceof org.bukkit.entity.ItemFrame f) {
                         if (icon != null) f.setItem(icon, false);
                         f.setFixed(true);
                         f.setInvulnerable(true);
+                        found = true;
+                    }
+                }
+                if (!found) {
+                    // Schild-Shop (z. B. Sackgasse): eigenen Rahmen an die Wand hängen
+                    org.bukkit.block.BlockFace face = s.fx > 0 ? org.bukkit.block.BlockFace.EAST : s.fx < 0 ? org.bukkit.block.BlockFace.WEST
+                            : s.fz > 0 ? org.bukkit.block.BlockFace.SOUTH : org.bukkit.block.BlockFace.NORTH;
+                    try {
+                        org.bukkit.entity.ItemFrame f = w.spawn(new Location(w, s.x, s.y, s.z), org.bukkit.entity.GlowItemFrame.class, fr -> {
+                            fr.setFacingDirection(face, true);
+                            fr.setPersistent(false);
+                            if (icon != null) fr.setItem(icon, false);
+                            fr.setFixed(true);
+                            fr.setInvulnerable(true);
+                            tagEntity(fr);
+                        });
+                        holograms.add(f);
+                    } catch (IllegalArgumentException ex) {
+                        plugin.getLogger().fine("Rahmen für Shop " + s.id + " passt nicht: " + ex.getMessage());
                     }
                 }
                 holograms.add(text(s.loc(w).add(s.fx * 0.15, 1.05, s.fz * 0.15), text[0] + "\n" + text[1]));
@@ -629,6 +664,8 @@ public final class Game {
         inv.setItem(0, Items.tag(Items.icon("teammachine", Material.ZOMBIE_HEAD, "<pri><b>Schwierigkeit wählen",
                 "<mut>Nur der erste Spieler kann wählen"), "difficulty"));
         inv.setItem(8, Items.tag(Items.of(Material.RED_BED, "<bad><b>Verlassen", "<mut>Zurück zur Lobby"), "leave"));
+        if (plugin.games().all().size() > 1)
+            inv.setItem(1, Items.tag(Items.of(Material.COMPASS, "<pri><b>Map wählen", "<mut>Andere Partie beitreten", "<mut>oder bei vollen Partien zuschauen"), "maps"));
         if (orientation != null) inv.setItem(4, orientation.item());
     }
 
@@ -770,6 +807,16 @@ public final class Game {
         for (ZPlayer z : players.values()) if (z.player() != null) list.add(z.player());
         for (Player p : list) leave(p, true);
         players.clear();
+        for (UUID id : new ArrayList<>(spectators)) {
+            Player p = Bukkit.getPlayer(id);
+            spectators.remove(id);
+            if (p != null) {
+                p.hideBossBar(bar);
+                p.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
+                resetPlayer(p);
+                list.add(p);
+            }
+        }
         resetMap();
         state = State.WAITING;
         forced = false;
@@ -783,6 +830,11 @@ public final class Game {
             Player p = z.player();
             if (p != null) leave(p, true);
         }
+        for (UUID id : new ArrayList<>(spectators)) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) unspectate(p);
+        }
+        spectators.clear();
         horde.clear();
         clearDrops();
         World w = world();
@@ -1390,6 +1442,12 @@ public final class Game {
     private void lucky(ZPlayer z, Player p, ZMap.Shop s) {
         long now = Bukkit.getCurrentTick();
         LuckyRoll r = lucky.get(s.id);
+        if (r == null && luckyActive != null && !luckyActive.equals(s.id)) {
+            ZMap.Shop act = map.shops.get(luckyActive);
+            p.playSound(p.getLocation(), Sound.BLOCK_CHEST_LOCKED, 0.8f, 1f);
+            p.sendActionBar(Msg.mm("<mut>Leer. Die <light_purple>Glückskiste</light_purple> steht gerade: <txt>" + luckyWhere(act)));
+            return;
+        }
         if (r != null && now < r.takeEnd) {
             if (now < r.rollEnd) return;
             if (!r.owner.equals(z.id)) {
@@ -1400,6 +1458,7 @@ public final class Game {
                 bought(p, r.result.name());
                 if (r.display != null) r.display.remove();
                 lucky.remove(s.id);
+                afterLucky();
             }
             return;
         }
@@ -1426,7 +1485,83 @@ public final class Game {
             tagEntity(e);
         });
         lucky.put(s.id, roll);
+        luckyUses++;
         p.playSound(p.getLocation(), Sound.BLOCK_CHEST_OPEN, 1f, 1f);
+    }
+
+    private Location luckyCenter(ZMap.Shop s) {
+        Location l = s.loc(world());
+        if (s.pair != null) l = l.add((s.pair.getBlockX() - s.x) * 0.5, 0, (s.pair.getBlockZ() - s.z) * 0.5);
+        return l;
+    }
+
+    private String luckyWhere(ZMap.Shop s) {
+        if (s == null) return "?";
+        ZMap.Room r = s.room == null ? null : map.rooms.get(s.room);
+        String name = r != null ? r.name : "irgendwo anders";
+        return Msg.esc(name) + (s.room != null && !openRooms.contains(s.room) ? " <dim>(noch verschlossen)" : "");
+    }
+
+    private List<ZMap.Shop> luckyShops() {
+        List<ZMap.Shop> l = new ArrayList<>();
+        for (ZMap.Shop s : map.shops.values()) if (s.type == ZMap.ShopType.LUCKY) l.add(s);
+        return l;
+    }
+
+    /** Nach einer genommenen/verfallenen Waffe: evtl. umziehen. */
+    private void afterLucky() {
+        if (luckyUses >= luckyMoveAt && luckyShops().size() > 1 && lucky.isEmpty()) moveLucky(true);
+    }
+
+    /** Neue aktive Glückskiste wählen (announce = Umzug während der Partie). */
+    private void moveLucky(boolean announce) {
+        List<ZMap.Shop> all = luckyShops();
+        if (all.isEmpty()) return;
+        World w = world();
+        ZMap.Shop old = luckyActive == null ? null : map.shops.get(luckyActive);
+        List<ZMap.Shop> pool = new ArrayList<>(all);
+        if (old != null && pool.size() > 1) pool.remove(old);
+        if (!announce) {
+            // Zu Beginn eine Kiste in einem offenen Raum bevorzugen (Hypixel-Stil: nie ganz unerreichbar)
+            List<ZMap.Shop> open = new ArrayList<>();
+            for (ZMap.Shop s : pool) if (s.room == null || s.room.equals(map.startRoom)) open.add(s);
+            if (!open.isEmpty() && ThreadLocalRandom.current().nextInt(3) > 0) pool = open;
+        }
+        ZMap.Shop next = pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
+        luckyActive = next.id;
+        luckyUses = 0;
+        int min = plugin.getConfig().getInt("game.lucky-moves.min", 3), max = plugin.getConfig().getInt("game.lucky-moves.max", 6);
+        luckyMoveAt = min + ThreadLocalRandom.current().nextInt(Math.max(1, max - min + 1));
+        if (w == null) return;
+        for (ZMap.Shop s : all) {
+            boolean act = s.id.equals(luckyActive) || all.size() == 1;
+            TextDisplay t = luckyHolo.get(s.id);
+            if (t != null && t.isValid()) t.setVisibleByDefault(act);
+            lid(w, s.x, s.y, s.z, act);
+            if (s.pair != null) lid(w, s.pair.getBlockX(), s.pair.getBlockY(), s.pair.getBlockZ(), act);
+        }
+        if (announce && old != null) {
+            Location o = luckyCenter(old).add(0, 0.8, 0);
+            w.spawnParticle(Particle.CLOUD, o, 25, 0.5, 0.4, 0.5, 0.02);
+            w.playSound(o, Sound.ENTITY_ENDERMAN_TELEPORT, 1f, 0.8f);
+            Location n = luckyCenter(next).add(0, 0.8, 0);
+            w.spawnParticle(Particle.WITCH, n, 30, 0.5, 0.5, 0.5, 0.05);
+            w.playSound(n, Sound.BLOCK_ENDER_CHEST_OPEN, 1f, 1f);
+            broadcast("<light_purple>✦ Die Glückskiste ist umgezogen! <mut>Jetzt: <txt>" + luckyWhere(next));
+        }
+    }
+
+    private static void lid(World w, int x, int y, int z, boolean open) {
+        Block b = w.getBlockAt(x, y, z);
+        if (b.getState() instanceof org.bukkit.block.Lidded l) {
+            if (open) l.open();
+            else l.close();
+        }
+    }
+
+    /** Aktive Glückskiste für die Karte. */
+    public ZMap.Shop activeLucky() {
+        return luckyActive == null ? null : map.shops.get(luckyActive);
     }
 
     private void tickLucky(long now) {
@@ -1449,7 +1584,12 @@ public final class Game {
             } else if (now >= r.takeEnd) {
                 r.display.remove();
                 it.remove();
+                if (lucky.isEmpty()) Bukkit.getScheduler().runTask(plugin, this::afterLucky);
             }
+        }
+        if (now % 20 == 0 && luckyActive != null && luckyShops().size() > 1) {
+            ZMap.Shop s = map.shops.get(luckyActive);
+            if (s != null) world().spawnParticle(Particle.END_ROD, luckyCenter(s).add(0, 1.0, 0), 2, 0.35, 0.25, 0.35, 0.01);
         }
     }
 
@@ -1684,6 +1824,54 @@ public final class Game {
             Player p = z.player();
             if (p != null) Msg.send(p, text);
         }
+        for (UUID id : spectators) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) Msg.send(p, "<dim>[👁] </dim>" + text);
+        }
+    }
+
+    // ── Zuschauer ────────────────────────────────────────────────────
+
+    public boolean isSpectator(Player p) {
+        return spectators.contains(p.getUniqueId());
+    }
+
+    public int spectatorCount() {
+        return spectators.size();
+    }
+
+    /** Als Zuschauer in die Partie (Zuschauermodus, mit Zahlentasten zu Spielern teleportieren). */
+    public boolean spectate(Player p) {
+        World w = world();
+        Location to = map.spawn();
+        if (w == null || to == null) return false;
+        if (state == State.RUNNING) {
+            for (ZPlayer z : players.values()) {
+                Player o = z.player();
+                if (o != null && z.alive()) {
+                    to = o.getLocation().add(0, 1.5, 0);
+                    break;
+                }
+            }
+        }
+        spectators.add(p.getUniqueId());
+        resetPlayer(p);
+        p.setGameMode(GameMode.SPECTATOR);
+        p.teleport(to);
+        p.setScoreboard(board);
+        p.showBossBar(bar);
+        Msg.send(p, "<info>👁 Du schaust <txt>" + Msg.esc(map.display) + "</txt> zu. "
+                + "<click:run_command:'/zombies leave'><hover:show_text:'<mut>Zuschauen beenden'><bad>[Verlassen]</bad></hover></click> "
+                + "<click:run_command:'/zombies maps'><hover:show_text:'<mut>Andere Map wählen'><pri>[Maps]</pri></hover></click>");
+        p.sendActionBar(Msg.mm("<mut>Zahlentasten: zu Spielern springen"));
+        return true;
+    }
+
+    public void unspectate(Player p) {
+        if (!spectators.remove(p.getUniqueId())) return;
+        p.hideBossBar(bar);
+        p.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
+        resetPlayer(p);
     }
 
     public void playSound(Sound s, float vol) {

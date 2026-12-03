@@ -145,6 +145,10 @@ public final class ZMap {
         /** Shop in einem Itemrahmen: Blickrichtung des Rahmens (weg von der Wand). */
         public boolean frame;
         public int fx, fz;
+        /** Zweiter Block (z. B. andere Hälfte einer Doppeltruhe) – null = keiner. */
+        public Vector pair;
+        /** Raum, in dem der Shop steht (für Meldungen / Glückskisten-Umzug), optional. */
+        public String room;
 
         public Shop(String id) {
             this.id = id;
@@ -152,6 +156,7 @@ public final class ZMap {
 
         public boolean is(Block b) {
             if (b.getX() == x && b.getZ() == z && Math.abs(b.getY() - y) <= 1) return true;
+            if (pair != null && b.getX() == pair.getBlockX() && b.getZ() == pair.getBlockZ() && Math.abs(b.getY() - pair.getBlockY()) <= 1) return true;
             // Rahmen-Shop: auch die Wand dahinter anklickbar
             return frame && b.getX() == x - fx && b.getZ() == z - fz && b.getY() == y;
         }
@@ -273,12 +278,19 @@ public final class ZMap {
             s.y = v.getBlockY();
             s.z = v.getBlockZ();
             readFrame(s, c.getString("frame"));
+            readExtra(s, c);
             m.shops.put(k, s);
         }
         readElevators(m, y.getConfigurationSection("elevators"));
         m.template = y.getString("template");
         m.templateVersion = y.getInt("template-version", 0);
         return m;
+    }
+
+    public static void readExtra(Shop s, ConfigurationSection c) {
+        String pr = c.getString("pair");
+        if (pr != null && !pr.isBlank()) s.pair = Loc.parseVec(pr);
+        s.room = c.getString("room");
     }
 
     public static void readFrame(Shop s, String f) {
@@ -341,6 +353,8 @@ public final class ZMap {
             y.set(p + "price", s.price);
             y.set(p + "block", s.x + "," + s.y + "," + s.z);
             if (s.frame) y.set(p + "frame", s.fx + "," + s.fz);
+            if (s.pair != null) y.set(p + "pair", s.pair.getBlockX() + "," + s.pair.getBlockY() + "," + s.pair.getBlockZ());
+            if (s.room != null) y.set(p + "room", s.room);
         }
         for (Elevator e : elevators.values()) {
             y.set("elevators." + e.id + ".name", e.name);

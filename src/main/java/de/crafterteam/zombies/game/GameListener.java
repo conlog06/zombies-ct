@@ -76,6 +76,10 @@ public final class GameListener implements Listener {
             if (!plugin.network().handleLeave(p)) plugin.network().toFallback(p);
             return;
         }
+        if ("maps".equals(tag) && right) {
+            plugin.menus().openMaps(p);
+            return;
+        }
         if ("difficulty".equals(tag) && right) {
             ZPlayer first = g.players().iterator().next();
             if (first.id.equals(p.getUniqueId()) || p.hasPermission("zombies.difficulty")) plugin.menus().openDifficulty(p, g);
@@ -327,6 +331,8 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
+        Game sp = plugin.games().spectating(e.getPlayer());
+        if (sp != null) sp.unspectate(e.getPlayer());
         Game g = game(e.getPlayer());
         if (g == null) return;
         if (g.state() == Game.State.RUNNING && plugin.getConfig().getInt("game.rejoin-seconds", 180) > 0) g.disconnect(e.getPlayer());

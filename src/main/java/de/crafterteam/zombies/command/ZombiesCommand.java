@@ -37,9 +37,22 @@ public final class ZombiesCommand implements TabExecutor {
                     else plugin.games().join(p, g);
                 } else plugin.games().quickJoin(p);
             }
+            case "maps", "karten", "auswahl" -> {
+                if (p != null) plugin.menus().openMaps(p);
+            }
+            case "spectate", "zuschauen", "spec" -> {
+                if (p == null) return true;
+                Game g = a.length > 1 ? plugin.games().byMap(a[1]) : null;
+                if (g == null) {
+                    plugin.menus().openMaps(p);
+                    return true;
+                }
+                if (g.joinable() && plugin.games().get(p) == null) Msg.send(p, "<mut>Tipp: In dieser Partie ist noch Platz – <pri>/zombies join " + g.map.id);
+                plugin.games().spectate(p, g);
+            }
             case "leave" -> {
                 if (p == null) return true;
-                if (plugin.games().get(p) == null) {
+                if (plugin.games().get(p) == null && plugin.games().spectating(p) == null) {
                     Msg.send(p, "<bad>Du bist in keiner Partie.");
                     return true;
                 }
@@ -148,6 +161,7 @@ public final class ZombiesCommand implements TabExecutor {
                 s.sendMessage(Msg.mm(" <pri>/zombies join [map] <dim>– <mut>Partie beitreten"));
                 s.sendMessage(Msg.mm(" <pri>/zombies leave <dim>– <mut>Partie verlassen"));
                 s.sendMessage(Msg.mm(" <pri>/zombies list <dim>– <mut>alle Partien"));
+                s.sendMessage(Msg.mm(" <pri>/zombies maps <dim>– <mut>Map wählen / zuschauen"));
                 s.sendMessage(Msg.mm(" <pri>/zombies stats [spieler] <dim>– <mut>Statistiken"));
                 s.sendMessage(Msg.mm(" <pri>/zombies rang [spieler] <dim>– <mut>erkannten Rang anzeigen"));
                 if (s.hasPermission("zombies.start")) s.sendMessage(Msg.mm(" <pri>/zombies start <dim>– <mut>Countdown verkürzen"));
@@ -160,13 +174,13 @@ public final class ZombiesCommand implements TabExecutor {
     @Override
     public List<String> onTabComplete(@NotNull CommandSender s, @NotNull Command c, @NotNull String l, String @NotNull [] a) {
         if (a.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang"));
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate"));
             if (s.hasPermission("zombies.start")) subs.add("start");
             if (s.hasPermission("zombies.admin")) subs.addAll(List.of("stop", "gold"));
             return subs.stream().filter(x -> x.startsWith(a[0].toLowerCase())).toList();
         }
         if (a.length == 2 && (a[0].equalsIgnoreCase("gold") || a[0].equalsIgnoreCase("rang"))) return null;
-        if (a.length == 2 && List.of("join", "stop", "start").contains(a[0].toLowerCase()))
+        if (a.length == 2 && List.of("join", "stop", "start", "spectate").contains(a[0].toLowerCase()))
             return plugin.games().all().stream().map(g -> g.map.id).filter(x -> x.startsWith(a[1].toLowerCase())).toList();
         return null;
     }

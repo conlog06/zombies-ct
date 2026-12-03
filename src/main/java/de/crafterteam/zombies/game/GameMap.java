@@ -198,9 +198,12 @@ public final class GameMap extends MapRenderer {
                     boolean open = d.blocks.isEmpty() || d.blocks.get(0).block(w).getType().isAir();
                     dot(canvas, px(c.getX()), pz(c.getZ()), 3, open ? new Color(74, 222, 128) : new Color(239, 68, 68));
                 }
+                ZMap.Shop luckyNow = game.activeLucky();
                 for (ZMap.Shop s : game.map.shops.values()) {
                     if (Math.abs(s.y - fy) > 4) continue;
+                    if (s.type == ZMap.ShopType.LUCKY && luckyNow != null && luckyNow != s) continue;
                     Color col = switch (s.type) {
+                        case LUCKY -> new Color(236, 72, 153);
                         case WEAPON -> new Color(96, 165, 250);
                         case PERK -> new Color(192, 132, 252);
                         case ARMOR -> new Color(147, 197, 253);

@@ -26,7 +26,7 @@ Download veröffentlicht). Alles ist vorkonfiguriert – Räume, Türpreise, Fen
 | Atrium | Team-Maschine, Schnellfeuer, Eisen-Hose & Stiefel |
 | Cafeteria | Sturmgewehr, Eisen-Helm & Brustpanzer, Zähigkeit |
 | Boutiquen | Präzisionsgewehr, Gold-Hose & Stiefel |
-| Lounge | Glückskiste, Tempo |
+| Lounge | Tempo |
 | Tiefgarage | **Stromschalter**, Raketenwerfer, Diamant-Oberteil, Extrawaffe |
 | Überflutete Zone | Wasserwerfer, Flammenmunition |
 | Plaza | Frostkanone, Diamant-Unterteil, Frostmunition |
@@ -45,6 +45,25 @@ Anzeigen ersetzt, Shops stehen auf eigenen Sockeln.
 
 Anderer Ordnername: `import.world-folder` in der config.yml oder `/zsetup import einkaufszentrum <ordner>`.
 
+## Map „Sackgasse“ (Dead End, fertig eingerichtet)
+
+Stadt-Map mit **8 Räumen, 8 Türen und 31 Fenstern**, 33 Shops (Schilder an der Wand werden zu Itemrahmen-Shops):
+
+| Raum | Inhalt |
+|---|---|
+| Gasse (Start) | Pistole, Schnellbelebung |
+| Büro | Sturmgewehr, Wasserwerfer, Leder-Oberteil, Frost- & Flammenmunition, Glückskiste |
+| Kraftwerk | **Stromschalter**, Giftpfeil-Rohr, Gold-Unterteil |
+| Wohnungen | Präzisionsgewehr, Frostkanone, Schnellfeuer, Eisen-Unterteil, Glückskiste |
+| Hotel | Raketenwerfer, Flammenwerfer |
+| Hotelsuiten | **Ultimate-Maschine**, Eisen- & Diamant-Oberteil, Zähigkeit |
+| Innenhof | **Team-Maschine**, Schrotflinte, Goldgräber, Extrawaffe, Leder-Unterteil, Glückskiste |
+| Galerie | Blitzschleuder, Gold-Oberteil, Diamant-Unterteil, Tempo, Glückskiste |
+
+**Einrichten:** Den Ordner `Zombies Dead End World` aus der ZIP in den Server-Ordner legen (neben `world/`) und den
+Server starten – er wird automatisch in `Sackgasse` umbenannt, konvertiert und eingerichtet
+(oder von Hand: `/zsetup import sackgasse`). Mit zwei Maps laufen zwei Partien parallel.
+
 ## Spielablauf
 
 - Eine Partie startet erst ab **2 Spielern** (`game.min-players`; Admins können mit `/zombies start` trotzdem starten).
@@ -56,6 +75,18 @@ Anderer Ordnername: `import.world-folder` in der config.yml oder `/zsetup import
 - **Power-Ups**: Sofort-Tod, Volle Munition, Doppeltes Gold, Zimmermann, Goldregen.
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
+
+## Neu in 1.5
+
+- **Neue Map „Sackgasse“** (Dead End) – komplett eingerichtet, wird beim Start automatisch importiert.
+- **Wandernde Glückskiste**: Alle Doppeltruhen der Maps sind jetzt Glückskisten (Einkaufszentrum: 10, Sackgasse: 4).
+  Immer nur eine ist aktiv (Deckel offen, Partikel, auf der Karte pink). Nach 3–6 Öffnungen zieht sie um –
+  alle sehen, in welchen Raum. Leere Kisten verraten, wo die Glückskiste gerade steht.
+- **Map-Auswahl**: Kompass in der Wartelobby und `/zombies maps` – zeigt alle Partien mit Spielern, Status und Runde.
+  Volle oder laufende Partien: Warnung + **Zuschauen** (Zuschauermodus, Zahlentasten springen zu Spielern,
+  `[Verlassen]` im Chat). Wählt man in der LobbySystem-Lobbyauswahl eine volle/laufende Partie, schaut man zu.
+- **Fenster**: Gegner klettern durch offene Fenster, auch wenn sie dafür zu groß sind (keine hängenden Gegner mehr).
+- Ränge werden auch erkannt, wenn sie in LuckPerms nur für die Lobby vergeben wurden; `/zombies rang [spieler]`.
 
 ## Neu in 1.4
 

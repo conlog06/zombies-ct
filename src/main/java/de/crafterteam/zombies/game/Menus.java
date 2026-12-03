@@ -87,6 +87,65 @@ public final class Menus implements Listener {
         p.playSound(p.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 1f, 1.2f);
     }
 
+    /** Map-Auswahl: beitreten, bei voller/laufender Partie warnen und Zuschauen anbieten. */
+    public void openMaps(Player p) {
+        java.util.List<Game> games = plugin.games().all();
+        int rows = Math.max(3, Math.min(6, (games.size() + 8) / 7 + 2));
+        Holder h = create(rows, "<pri><b>Map wählen");
+        Game current = plugin.games().get(p);
+        int[] slots = new int[rows * 9];
+        int n = 0;
+        for (int r = 1; r < rows - 1; r++) for (int c = 1; c < 8; c++) slots[n++] = r * 9 + c;
+        for (int i = 0; i < games.size() && i < n; i++) {
+            Game g = games.get(i);
+            boolean mine = g == current;
+            boolean open = g.joinable();
+            boolean running = g.state() == Game.State.RUNNING;
+            Material m = mine ? Material.LIGHT_BLUE_CONCRETE : switch (g.state()) {
+                case WAITING -> open ? Material.LIME_CONCRETE : Material.ORANGE_CONCRETE;
+                case COUNTDOWN -> open ? Material.YELLOW_CONCRETE : Material.ORANGE_CONCRETE;
+                case RUNNING -> Material.RED_CONCRETE;
+                case ENDING -> Material.GRAY_CONCRETE;
+            };
+            String state = mine ? "<info>● Du bist hier" : switch (g.state()) {
+                case WAITING -> open ? "<ok>● Wartet auf Spieler" : "<acc>● Voll";
+                case COUNTDOWN -> open ? "<acc>● Startet gleich" : "<acc>● Voll";
+                case RUNNING -> "<bad>● Läuft <dim>(Runde " + g.round() + ")";
+                case ENDING -> "<dim>● Endet gleich";
+            };
+            java.util.List<String> lore = new java.util.ArrayList<>();
+            lore.add("<mut>Thema: <txt>" + Msg.esc(g.theme.name));
+            lore.add("<mut>Spieler: <txt>" + g.playerCount() + "<dim>/</dim>" + g.maxPlayers() + (g.spectatorCount() > 0 ? " <dim>· 👁 " + g.spectatorCount() : ""));
+            lore.add("<mut>Schwierigkeit: " + g.difficulty().color + g.difficulty().display);
+            lore.add(state);
+            lore.add("");
+            if (mine) lore.add("<dim>Deine aktuelle Partie");
+            else if (open) lore.add("<ok>» Klicke zum Beitreten");
+            else if (g.state() != Game.State.ENDING) {
+                lore.add("<bad>⚠ " + (running ? "Die Runde läuft schon." : "Diese Partie ist voll."));
+                lore.add("<info>» Klicke zum Zuschauen");
+            } else lore.add("<dim>Gleich wieder frei");
+            ItemStack it = Items.of(m, "<txt><b>" + Msg.esc(g.map.display), lore.toArray(new String[0]));
+            it.setAmount(Math.max(1, Math.min(64, g.playerCount())));
+            h.inv.setItem(slots[i], it);
+            h.actions.put(slots[i], pl -> {
+                if (g == plugin.games().get(pl)) {
+                    pl.closeInventory();
+                    return;
+                }
+                if (g.joinable()) {
+                    pl.closeInventory();
+                    plugin.games().join(pl, g);
+                } else if (g.state() != Game.State.ENDING) {
+                    pl.closeInventory();
+                    Msg.send(pl, "<acc>⚠ " + Msg.esc(g.map.display) + (g.state() == Game.State.RUNNING ? " läuft schon" : " ist voll") + " – du schaust zu.");
+                    plugin.games().spectate(pl, g);
+                } else pl.playSound(pl.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1f);
+            });
+        }
+        p.openInventory(h.inv);
+    }
+
     public void openDifficulty(Player p, Game g) {
         Holder h = create(3, "<pri><b>Schwierigkeit");
         int slot = 11;

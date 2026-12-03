@@ -848,11 +848,6 @@ shops:
     arg: zaeheit
     price: 1000
     block: -204,14,-474
-  shop8:
-    type: LUCKY
-    arg: ''
-    price: 1000
-    block: -232,15,-512
   shop9:
     type: POWER
     arg: ''
@@ -985,6 +980,76 @@ shops:
     price: 1500
     block: -195,23,-481
     frame: 1,0
+  lucky1:
+    type: LUCKY
+    arg: ''
+    price: 950
+    block: -243,14,-519
+    pair: -244,14,-519
+    room: lounge
+  lucky2:
+    type: LUCKY
+    arg: ''
+    price: 950
+    block: -276,14,-498
+    pair: -275,14,-498
+    room: garage
+  lucky3:
+    type: LUCKY
+    arg: ''
+    price: 950
+    block: -205,8,-504
+    pair: -204,8,-504
+    room: plaza
+  lucky4:
+    type: LUCKY
+    arg: ''
+    price: 950
+    block: -192,22,-498
+    pair: -192,22,-497
+    room: terrasse
+  lucky5:
+    type: LUCKY
+    arg: ''
+    price: 950
+    block: -243,7,-482
+    pair: -242,7,-482
+    room: flutzone
+  lucky6:
+    type: LUCKY
+    arg: ''
+    price: 950
+    block: -229,8,-491
+    pair: -230,8,-491
+    room: atrium
+  lucky7:
+    type: LUCKY
+    arg: ''
+    price: 950
+    block: -187,14,-494
+    pair: -187,14,-495
+    room: cafeteria
+  lucky8:
+    type: LUCKY
+    arg: ''
+    price: 950
+    block: -274,14,-473
+    pair: -274,14,-472
+    room: boutiquen
+  lucky9:
+    type: LUCKY
+    arg: ''
+    price: 950
+    block: -264,6,-451
+    pair: -265,6,-451
+    room: eingang
+  lucky10:
+    type: LUCKY
+    arg: ''
+    price: 950
+    block: -226,8,-456
+    pair: -226,8,-455
+    room: lobby
 elevators:
   aufzug_west:
     name: Aufzug West
@@ -1019,7 +1084,7 @@ elevators:
       name: Plaza
       door: -212,21,-526
       stand: -211.50,21.00,-526.50,180.0,0.0
-template-version: 2
+template-version: 3
 edits:
 - copy -245,10,-511 -245,10,-510
 - copy -245,9,-511 -245,9,-510
@@ -1159,3 +1224,24 @@ edits:
 - set -249,7,-487 minecraft:air
 - set -202,7,-517 minecraft:air
 - set -195,14,-522 minecraft:air
+- set -232,15,-512 minecraft:air
+- set -243,14,-519 minecraft:chest[facing=south,type=left]
+- set -244,14,-519 minecraft:chest[facing=south,type=right]
+- set -276,14,-498 minecraft:chest[facing=north,type=left]
+- set -275,14,-498 minecraft:chest[facing=north,type=right]
+- set -205,8,-504 minecraft:chest[facing=north,type=left]
+- set -204,8,-504 minecraft:chest[facing=north,type=right]
+- set -192,22,-498 minecraft:chest[facing=east,type=left]
+- set -192,22,-497 minecraft:chest[facing=east,type=right]
+- set -243,7,-482 minecraft:chest[facing=north,type=left]
+- set -242,7,-482 minecraft:chest[facing=north,type=right]
+- set -229,8,-491 minecraft:chest[facing=south,type=left]
+- set -230,8,-491 minecraft:chest[facing=south,type=right]
+- set -187,14,-494 minecraft:chest[facing=west,type=left]
+- set -187,14,-495 minecraft:chest[facing=west,type=right]
+- set -274,14,-473 minecraft:chest[facing=east,type=left]
+- set -274,14,-472 minecraft:chest[facing=east,type=right]
+- set -264,6,-451 minecraft:chest[facing=south,type=left]
+- set -265,6,-451 minecraft:chest[facing=south,type=right]
+- set -226,8,-456 minecraft:chest[facing=east,type=left]
+- set -226,8,-455 minecraft:chest[facing=east,type=right]

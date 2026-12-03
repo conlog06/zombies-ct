@@ -130,52 +130,20 @@ public final class SetupCommand implements TabExecutor, Listener {
             }
             case "import" -> {
                 if (a.length < 2 || !MapImporter.TEMPLATES.contains(a[1].toLowerCase())) {
-                    Msg.send(p, "<mut>/zsetup import <vorlage> [weltordner] <dim>– Vorlagen: " + String.join(", ", MapImporter.TEMPLATES));
-                    p.sendMessage(Msg.mm(" <mut>Einkaufszentrum: Weltordner (z. B. <txt>Zombies</txt>) in den Server-Ordner legen."));
+                    Msg.send(p, "<mut>/zsetup import <vorlage> [weltordner] [neu] <dim>– Vorlagen: " + String.join(", ", MapImporter.TEMPLATES));
+                    p.sendMessage(Msg.mm(" <mut>Weltordner (mit level.dat und region/) in den Server-Ordner legen – neben <txt>world</txt>."));
+                    p.sendMessage(Msg.mm(" <mut>Einkaufszentrum: Ordner <txt>Zombies</txt> · Sackgasse: <txt>Sackgasse</txt> oder <txt>Zombies Dead End World</txt>"));
                     return true;
                 }
                 String id = a[1].toLowerCase();
-                String worldName = a.length > 2 ? a[2] : plugin.getConfig().getString("import.world-folder", "Zombies");
-                org.bukkit.configuration.file.YamlConfiguration tpl = MapImporter.template(plugin, id);
-                if (tpl == null) {
-                    Msg.send(p, "<bad>Vorlage fehlt im Plugin.");
-                    return true;
-                }
-                World w = de.crafterteam.zombies.util.Worlds.find(worldName);
-                if (w == null) {
-                    // Alten Spielstand finden – auch wenn er im falschen Ordner (world/dimensions/minecraft/) liegt
-                    try {
-                        String moved = de.crafterteam.zombies.util.Worlds.rescue(worldName, "Zombies_Map_NecroAestasia", "Zombies_Map_NecroAestasia-main");
-                        if (moved != null && !moved.isEmpty()) Msg.send(p, "<mut>" + Msg.esc(moved) + ".");
-                    } catch (java.io.IOException ex) {
-                        Msg.send(p, "<bad>Ordner konnte nicht verschoben werden: " + Msg.esc(ex.getMessage()));
-                        return true;
-                    }
-                    if (!de.crafterteam.zombies.util.Worlds.exists(worldName)) {
-                        Msg.send(p, "<bad>Weltordner <txt>" + Msg.esc(worldName) + "</txt> nicht gefunden.");
-                        p.sendMessage(Msg.mm(" <mut>Lege den Ordner aus der ZIP (der mit <txt>level.dat</txt> und <txt>region/</txt>) direkt in den Server-Ordner,"));
-                        p.sendMessage(Msg.mm(" <mut>also neben den Ordner <txt>world</txt> – nicht nach world/dimensions. Name egal: Zombies oder Zombies_Map_NecroAestasia."));
-                        return true;
-                    }
-                    Msg.send(p, "<mut>Lade & konvertiere Welt " + Msg.esc(worldName) + " … <dim>(alte Welten brauchen beim ersten Mal etwas)");
-                    w = de.crafterteam.zombies.util.Worlds.load(worldName);
-                    if (w == null) {
-                        Msg.send(p, "<bad>Welt konnte nicht geladen werden – siehe Konsole.");
-                        return true;
-                    }
-                }
-                if (plugin.maps().get(id) != null && !(a.length > 3 && a[3].equalsIgnoreCase("neu"))) {
-                    Msg.send(p, "<bad>Map " + id + " ist schon eingerichtet. <mut>Neu importieren: /zsetup import " + id + " " + worldName + " neu");
-                    return true;
-                }
-                int edits = MapImporter.applyEdits(w, tpl.getStringList("edits"));
-                ZMap m = MapImporter.build(id, tpl, w);
-                w.save();
-                plugin.maps().add(m);
-                plugin.maps().save(m);
+                boolean force = a[a.length - 1].equalsIgnoreCase("neu");
+                String worldName = a.length > 2 && !a[2].equalsIgnoreCase("neu") ? a[2] : null;
+                Msg.send(p, "<mut>Lade & konvertiere Welt … <dim>(alte Welten brauchen beim ersten Mal etwas)");
+                MapImporter.Result r = MapImporter.importTemplate(plugin, id, worldName, force);
+                Msg.send(p, r.message());
+                ZMap m = r.map();
+                if (m == null || !r.message().contains("<ok>Map")) return true;
                 selected.put(p.getUniqueId(), m.id);
-                Msg.send(p, "<ok>Map <txt>" + Msg.esc(m.display) + "</txt> importiert: " + m.rooms.size() + " Räume, " + m.doors.size() + " Türen, "
-                        + m.windows.size() + " Fenster, " + m.shops.size() + " Shops <dim>(" + edits + " Bau-Änderungen)");
                 plugin.reloadAll();
                 if (m.spawn() != null) p.teleport(m.spawn());
                 Msg.send(p, m.playable() ? "<ok>Spielbereit! <mut>/zombies join " + m.id : "<bad>Noch nicht spielbar: " + Msg.esc(m.problems()));
