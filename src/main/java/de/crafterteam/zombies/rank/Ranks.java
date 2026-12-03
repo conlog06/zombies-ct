@@ -81,6 +81,7 @@ public final class Ranks implements Listener {
             ranks.add(new Rank("spieler", "Spieler", "", "<gray>", "gray", "<gray>Spieler", "none", i));
         applied.clear();
         tabSig.clear();
+        cache.clear();
     }
 
     private static String str(Map<?, ?> m, String k, String def) {
@@ -111,14 +112,54 @@ public final class Ranks implements Listener {
 
     // ── Rang bestimmen ───────────────────────────────────────────────
 
+    private final Map<UUID, Object[]> cache = new ConcurrentHashMap<>();
+
     public Rank rank(Player p) {
+        Object[] c = cache.get(p.getUniqueId());
+        long now = System.currentTimeMillis();
+        if (c != null && (long) c[1] > now) return (Rank) c[0];
+        Rank r = resolve(p);
+        cache.put(p.getUniqueId(), new Object[]{r, now + 5000L});
+        return r;
+    }
+
+    /** Woher der Rang kam (für /zb rang). */
+    public String why(Player p) {
+        Rank r = resolve(p);
+        if (r.permission.isBlank()) return "kein Rang gefunden (Standard)";
+        if (p.hasPermission(r.permission)) return "Permission " + r.permission;
+        return "LuckPerms (Gruppe/Recht unabhängig vom Server-Kontext)";
+    }
+
+    private Rank resolve(Player p) {
         if ("luckperms".equalsIgnoreCase(source()) && lp != null) {
             String group = lp.group(p);
             for (Rank r : ranks) if (r.key.equalsIgnoreCase(group) || r.name.equalsIgnoreCase(group)) return r;
             String pre = lp.prefix(p);
             return new Rank(group, lp.groupDisplay(p), "", pre.isBlank() ? "<gray>" : pre + " ", "gray", lp.groupDisplay(p), group, 99);
         }
-        for (Rank r : ranks) if (r.permission.isBlank() || p.hasPermission(r.permission)) return r;
+        // 1) normale Permission (wie LobbySystem)
+        for (Rank r : ranks) if (!r.permission.isBlank() && p.hasPermission(r.permission)) return r;
+        // 2) LuckPerms ohne Kontext: Rang nur auf der Lobby vergeben (server=lobby) oder als Gruppe gleichen Namens
+        if (lp != null) {
+            try {
+                Set<String> n = lp.nodes(p);
+                for (Rank r : ranks) {
+                    if (r.permission.isBlank()) continue;
+                    if (n.contains(r.permission.toLowerCase()) || n.contains("g:" + r.key.toLowerCase())
+                            || n.contains("g:" + r.name.toLowerCase().replace("+", "plus"))) return r;
+                }
+                // 3) Gruppe mit eigenem LuckPerms-Prefix, die nicht in der Liste steht
+                String pre = lp.prefix(p);
+                if (!pre.isBlank()) {
+                    String g = lp.group(p);
+                    return new Rank(g, lp.groupDisplay(p), "lp:" + g, pre + " ", "gray", lp.groupDisplay(p), g, 98);
+                }
+            } catch (Throwable t) {
+                // LuckPerms noch nicht bereit
+            }
+        }
+        for (Rank r : ranks) if (r.permission.isBlank()) return r;
         return ranks.get(ranks.size() - 1);
     }
 
@@ -232,6 +273,7 @@ public final class Ranks implements Listener {
         UUID id = e.getPlayer().getUniqueId();
         networkPack.remove(id);
         tabSig.remove(id);
+        cache.remove(id);
         applied.keySet().removeIf(k -> k.endsWith(id.toString()));
         Scoreboard main = Bukkit.getScoreboardManager().getMainScoreboard();
         Team t = main.getEntryTeam(e.getPlayer().getName());

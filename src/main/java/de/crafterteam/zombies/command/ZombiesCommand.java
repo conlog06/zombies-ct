@@ -109,6 +109,16 @@ public final class ZombiesCommand implements TabExecutor {
                 g.zp(target).addGold(amount);
                 Msg.send(s, "<g>+" + Msg.num(amount) + " Gold <mut>für " + Msg.esc(target.getName()) + " <dim>(Test)");
             }
+            case "rang", "rank" -> {
+                Player t = a.length > 1 ? Bukkit.getPlayerExact(a[1]) : p;
+                if (t == null) {
+                    Msg.send(s, "<bad>Spieler nicht online.");
+                    return true;
+                }
+                var r = plugin.ranks().rank(t);
+                Msg.send(s, "<mut>Rang von <txt>" + Msg.esc(t.getName()) + "<mut>: <txt>" + r.name() + " <dim>(" + plugin.ranks().why(t) + ")");
+                s.sendMessage(Msg.mm(" <mut>Anzeige: ").append(plugin.ranks().display(t)));
+            }
             case "stats" -> {
                 UUID id;
                 String name;
@@ -139,6 +149,7 @@ public final class ZombiesCommand implements TabExecutor {
                 s.sendMessage(Msg.mm(" <pri>/zombies leave <dim>– <mut>Partie verlassen"));
                 s.sendMessage(Msg.mm(" <pri>/zombies list <dim>– <mut>alle Partien"));
                 s.sendMessage(Msg.mm(" <pri>/zombies stats [spieler] <dim>– <mut>Statistiken"));
+                s.sendMessage(Msg.mm(" <pri>/zombies rang [spieler] <dim>– <mut>erkannten Rang anzeigen"));
                 if (s.hasPermission("zombies.start")) s.sendMessage(Msg.mm(" <pri>/zombies start <dim>– <mut>Countdown verkürzen"));
                 if (s.hasPermission("zombies.admin")) s.sendMessage(Msg.mm(" <pri>/zombies stop [map] · gold [n] <dim>– <mut>Admin · <pri>/zsetup <dim>– Maps"));
             }
@@ -149,12 +160,12 @@ public final class ZombiesCommand implements TabExecutor {
     @Override
     public List<String> onTabComplete(@NotNull CommandSender s, @NotNull Command c, @NotNull String l, String @NotNull [] a) {
         if (a.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats"));
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang"));
             if (s.hasPermission("zombies.start")) subs.add("start");
             if (s.hasPermission("zombies.admin")) subs.addAll(List.of("stop", "gold"));
             return subs.stream().filter(x -> x.startsWith(a[0].toLowerCase())).toList();
         }
-        if (a.length == 2 && a[0].equalsIgnoreCase("gold")) return null;
+        if (a.length == 2 && (a[0].equalsIgnoreCase("gold") || a[0].equalsIgnoreCase("rang"))) return null;
         if (a.length == 2 && List.of("join", "stop", "start").contains(a[0].toLowerCase()))
             return plugin.games().all().stream().map(g -> g.map.id).filter(x -> x.startsWith(a[1].toLowerCase())).toList();
         return null;
