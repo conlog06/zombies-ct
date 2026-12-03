@@ -65,7 +65,7 @@ public final class Ranks implements Listener {
             }
         }
         plugin.getLogger().info(ranks.size() + " Ränge geladen (Quelle: " + source() + ").");
-        Bukkit.getScheduler().runTaskTimer(plugin, this::applyAll, 40L, 40L);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::applyAll, 40L, 20L);
     }
 
     public void load() {
@@ -242,9 +242,11 @@ public final class Ranks implements Listener {
             Component suf = suffix(p);
             TextColor color = nameColor(p);
             String sig = gson.serialize(pre.append(suf)) + color + r.priority;
-            if (!sig.equals(tabSig.get(p.getUniqueId()))) {
+            Component tab = pre.append(Component.text(p.getName(), color)).append(suf);
+            // Andere Plugins (z. B. BungeeSystemAddon „clantag-in-tab“) überschreiben den Tab-Namen → immer prüfen
+            if (!sig.equals(tabSig.get(p.getUniqueId())) || !tab.equals(p.playerListName())) {
                 tabSig.put(p.getUniqueId(), sig);
-                p.playerListName(pre.append(Component.text(p.getName(), color)).append(suf));
+                p.playerListName(tab);
                 p.setPlayerListOrder(order(p));
             }
             String name = "z" + String.format("%03d", r.priority) + p.getUniqueId().toString().replace("-", "").substring(0, 12);

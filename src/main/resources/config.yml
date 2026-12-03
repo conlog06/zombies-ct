@@ -196,6 +196,10 @@ motd:
 
 messages:
   prefix: ''
+  # Server-Join/-Quit statt der Minecraft-Standardtexte ({player} = Rang + Name). Leer = keine Nachricht.
+  # In der Partie gibt es zusätzlich "[+] Name ist beigetreten (2/4)" bzw. "[-] Name hat das Spiel verlassen".
+  join: ''
+  quit: ''
   start-tips:
     - '<dark_gray>» <gray>Rechtsklick <white>schießt</white>, Linksklick <white>lädt nach</white>.'
     - '<dark_gray>» <gray>Ducken am Fenster <white>repariert</white> die Barrikade (+Gold).'

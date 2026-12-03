@@ -357,7 +357,13 @@ public final class Game {
                 continue;
             }
             Location l = s.loc(w).add(0, 1.15, 0);
-            holograms.add(text(l.clone().add(0, 0.55, 0), text[0] + "\n" + text[1]));
+            // Text von Wänden wegrücken, damit er nicht in der Wand steckt
+            Location tl = l.clone().add(0, 0.55, 0);
+            for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                Block nb = w.getBlockAt(s.x + d[0], s.y + 1, s.z + d[1]);
+                if (nb.getType().isOccluding()) tl.add(-d[0] * 0.45, 0, -d[1] * 0.45);
+            }
+            holograms.add(text(tl, text[0] + "\n" + text[1]));
             ItemStack icon = shopIcon(s);
             if (icon != null) {
                 ItemDisplay d = w.spawn(l.clone().add(0, 0.2, 0), ItemDisplay.class, e -> {
@@ -473,7 +479,7 @@ public final class Game {
         p.setScoreboard(board);
         p.showBossBar(bar);
         giveLobbyItems(p);
-        broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>ist beigetreten <dim>(" + players.size() + "/" + map.maxPlayers + ")");
+        broadcast("<dark_gray>[<ok>+</ok>]</dark_gray> " + plugin.ranks().coloredName(p) + " <mut>ist beigetreten <dim>(" + players.size() + "/" + map.maxPlayers + ")");
         if (state == State.WAITING && players.size() >= minPlayers()) startCountdown();
         if (state == State.COUNTDOWN && players.size() >= map.maxPlayers && countdown > 10) countdown = 10;
         return true;
@@ -486,7 +492,7 @@ public final class Game {
         p.hideBossBar(bar);
         p.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
         resetPlayer(p);
-        if (!silent) broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>hat das Spiel verlassen.");
+        if (!silent) broadcast("<dark_gray>[<bad>-</bad>]</dark_gray> " + plugin.ranks().coloredName(p) + " <mut>hat das Spiel verlassen.");
         if (state == State.RUNNING) {
             plugin.stats().record(z, round, false, false);
             if (alivePlayers().isEmpty()) end(false);

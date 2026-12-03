@@ -7,6 +7,8 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 /**
  * Eigenes Chat-Format mit Rang & Farbcodes (&amp;c &amp;l &amp;#ff8800) – nur nötig, wenn der Proxy (BungeeSystem)
@@ -38,5 +40,35 @@ public final class ChatListener implements Listener {
             Component after = Msg.mm(format.substring(mi + 9));
             return before.append(name).append(middle).append(msg).append(after);
         });
+    }
+
+    /** Eigene Join-/Quit-Nachrichten statt der Minecraft-Standardtexte (leer = keine). */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onJoin(PlayerJoinEvent e) {
+        e.joinMessage(null);
+        String f = plugin.getConfig().getString("messages.join", "");
+        if (f == null || f.isBlank()) return;
+        var p = e.getPlayer();
+        // kurz warten: Rang (LuckPerms/Permissions) ist dann sicher geladen
+        org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) return;
+            Component line = line(f, p);
+            for (var o : org.bukkit.Bukkit.getOnlinePlayers()) o.sendMessage(line);
+        }, 10L);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onQuit(PlayerQuitEvent e) {
+        e.quitMessage(null);
+        String f = plugin.getConfig().getString("messages.quit", "");
+        if (f == null || f.isBlank()) return;
+        Component line = line(f, e.getPlayer());
+        for (var o : org.bukkit.Bukkit.getOnlinePlayers()) if (!o.equals(e.getPlayer())) o.sendMessage(line);
+    }
+
+    private Component line(String f, org.bukkit.entity.Player p) {
+        int i = f.indexOf("{player}");
+        if (i < 0) return Msg.mm(f.replace("{name}", Msg.esc(p.getName())));
+        return Msg.mm(f.substring(0, i)).append(plugin.ranks().display(p)).append(Msg.mm(f.substring(i + 8)));
     }
 }
