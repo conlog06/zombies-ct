@@ -132,6 +132,34 @@ public final class Game {
     private int round, countdown, dragonPrice, dropsThisRound;
     private long nextRoundAt, startedAt, instaKillUntil, doubleGoldUntil;
     private boolean bonusGoldUsed, won, forced;
+    /** Solo-Übung: 1 Spieler, eigene Statistik, keine Coins. */
+    private boolean solo;
+    private Special special = Special.NONE;
+    private int lastSpecialRound = -99;
+
+    /** Sonderrunden (zufällig, nicht in Boss-Runden). */
+    public enum Special {
+        NONE("", ""),
+        GOLDRAUSCH("<g><b>💰 GOLDRAUSCH", "<mut>Doppeltes Gold in dieser Runde!"),
+        NEBEL("<dim><b>🌫 NEBELRUNDE", "<mut>Kaum Sicht – bleibt zusammen!"),
+        KOETER("<blood><b>🐺 KÖTER-RUNDE", "<mut>Nur schnelle Köter – zielt gut!"),
+        RIESEN("<acc><b>⛰ RIESENRUNDE", "<mut>Weniger Gegner, aber riesig und zäh"),
+        HETZJAGD("<bad><b>⚡ HETZJAGD", "<mut>Alle Gegner sind schneller!");
+        public final String title, sub;
+
+        Special(String t, String s) {
+            title = t;
+            sub = s;
+        }
+    }
+
+    public Special special() {
+        return special;
+    }
+
+    public boolean solo() {
+        return solo;
+    }
     private BukkitTask task;
     private int tickCount;
     private final Scoreboard board;
@@ -234,7 +262,26 @@ public final class Game {
     }
 
     public double goldMultiplier() {
-        return Bukkit.getCurrentTick() < doubleGoldUntil ? 2.0 : 1.0;
+        double m = Bukkit.getCurrentTick() < doubleGoldUntil ? 2.0 : 1.0;
+        return special == Special.GOLDRAUSCH ? m * 2 : m;
+    }
+
+    /** Solo-Übung starten (nur wenn man allein in der Wartelobby ist). */
+    public boolean startSolo(Player p) {
+        if (!plugin.getConfig().getBoolean("solo.enabled", true)) {
+            Msg.send(p, "<bad>Der Übungsmodus ist deaktiviert.");
+            return false;
+        }
+        if ((state != State.WAITING && state != State.COUNTDOWN) || players.size() != 1 || zp(p) == null) {
+            Msg.send(p, "<bad>Solo-Übung geht nur, wenn du allein in der Wartelobby bist.");
+            return false;
+        }
+        solo = true;
+        forced = true;
+        state = State.COUNTDOWN;
+        countdown = 5;
+        Msg.send(p, "<info>🎯 Solo-Übung startet! <mut>Keine Coins, eigene Solo-Statistik (/stats).");
+        return true;
     }
 
     public void setDifficulty(Difficulty d) {
@@ -494,7 +541,7 @@ public final class Game {
         resetPlayer(p);
         if (!silent) broadcast("<dark_gray>[<bad>-</bad>]</dark_gray> " + plugin.ranks().coloredName(p) + " <mut>hat das Spiel verlassen.");
         if (state == State.RUNNING) {
-            plugin.stats().record(z, round, false, false);
+            plugin.stats().record(z, round, false, false, solo, false);
             if (alivePlayers().isEmpty()) end(false);
         } else if (state == State.COUNTDOWN && players.size() < minPlayers() && !forced) {
             state = State.WAITING;
@@ -556,7 +603,7 @@ public final class Game {
         while (it.hasNext()) {
             ZPlayer z = it.next();
             if (System.currentTimeMillis() - disconnectedAt.getOrDefault(z.id, 0L) > limit) {
-                plugin.stats().record(z, round, false, false);
+                plugin.stats().record(z, round, false, false, solo, false);
                 disconnectedAt.remove(z.id);
                 it.remove();
             }
@@ -673,6 +720,11 @@ public final class Game {
         if (plugin.games().all().size() > 1)
             inv.setItem(1, Items.tag(Items.of(Material.COMPASS, "<pri><b>Map wählen", "<mut>Andere Partie beitreten", "<mut>oder bei vollen Partien zuschauen"), "maps"));
         if (orientation != null) inv.setItem(4, orientation.item());
+        if (plugin.getConfig().getBoolean("solo.enabled", true))
+            inv.setItem(6, Items.tag(Items.of(Material.TARGET, "<info><b>Solo-Übung", "<mut>Allein spielen & üben", "<mut>Eigene Solo-Statistik, keine Coins",
+                    "", "<dim>Nur wenn du allein wartest"), "solo"));
+        if (plugin.cosmetics().enabled())
+            inv.setItem(7, Items.tag(Items.of(Material.NETHER_STAR, "<acc><b>Kosmetik", "<mut>Kill-Effekte & Schuss-Spuren", "<mut>für LobbySystem-Coins"), "cosmetics"));
     }
 
     // ── Ablauf ───────────────────────────────────────────────────────
@@ -744,13 +796,53 @@ public final class Game {
         }
         playSound(Sound.ENTITY_WITHER_SPAWN, 0.35f);
         atmosphere.roundStart(round);
+        chooseSpecial();
         horde.startRound(round);
         nextRoundAt = 0;
+    }
+
+    private void chooseSpecial() {
+        special = Special.NONE;
+        var c = plugin.getConfig();
+        if (!c.getBoolean("special-rounds.enabled", true) || round < c.getInt("special-rounds.from-round", 4)) return;
+        if (round - lastSpecialRound < c.getInt("special-rounds.min-gap", 3)) return;
+        boolean boss = false;
+        for (var e : theme.wave(round, plugin.content().mobs())) {
+            var t = plugin.content().mob(e.mob());
+            if (t != null && t.boss) boss = true;
+        }
+        if (boss || ThreadLocalRandom.current().nextDouble() >= c.getDouble("special-rounds.chance", 0.25)) return;
+        List<Special> pool = new ArrayList<>();
+        for (Special sp : Special.values())
+            if (sp != Special.NONE && c.getBoolean("special-rounds.types." + sp.name().toLowerCase(), true)) pool.add(sp);
+        if (pool.isEmpty()) return;
+        special = pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
+        lastSpecialRound = round;
+        for (ZPlayer z : players.values()) {
+            Player p = z.player();
+            if (p == null) continue;
+            p.showTitle(Title.title(Msg.mm(special.title), Msg.mm(special.sub),
+                    Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(2600), Duration.ofMillis(600))));
+            if (special == Special.NEBEL) p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.DARKNESS, 20 * 600, 0, false, false));
+        }
+        broadcast("<acc>✦ Sonderrunde: " + special.title + " <dim>– " + special.sub);
+        playSound(Sound.EVENT_RAID_HORN, 0.6f);
+        if (special == Special.NEBEL) world().spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, map.spawn(), 40, 8, 1, 8, 0.01);
+    }
+
+    private void clearSpecial() {
+        if (special == Special.NEBEL)
+            for (ZPlayer z : players.values()) {
+                Player p = z.player();
+                if (p != null) p.removePotionEffect(org.bukkit.potion.PotionEffectType.DARKNESS);
+            }
+        special = Special.NONE;
     }
 
     /** Vom Horde-Manager aufgerufen, wenn alle Gegner der Runde besiegt sind. */
     void roundCleared() {
         if (state != State.RUNNING) return;
+        clearSpecial();
         int coins = plugin.getConfig().getInt("rewards.round-gold", 0);
         if (coins > 0) for (ZPlayer z : alivePlayers()) z.addGold(coins);
         if (round >= maxRounds() && !endless()) {
@@ -773,21 +865,66 @@ public final class Game {
         if (wasRunning) {
             long secs = (System.currentTimeMillis() - startedAt) / 1000;
             String time = String.format("%d:%02d", secs / 60, secs % 60);
+            clearSpecial();
+            // MVP: Kills, Schaden, Kopfschüsse, Wiederbelebungen – minus Zeit am Boden
+            ZPlayer mvp = null;
+            double best = -1;
+            for (ZPlayer z : players.values()) {
+                double sc = score(z);
+                if (sc > best) {
+                    best = sc;
+                    mvp = z;
+                }
+            }
+            if (players.size() < 2) mvp = null;
             Map<UUID, Integer> rewards = new HashMap<>();
-            for (ZPlayer z : players.values()) rewards.put(z.id, plugin.lobbyBridge().reward(z, round, win));
+            if (!solo) for (ZPlayer z : players.values()) rewards.put(z.id, plugin.lobbyBridge().reward(z, round, win));
+            Map<UUID, de.crafterteam.zombies.stats.Stats.Entry> before = new HashMap<>();
+            for (ZPlayer z : players.values()) before.put(z.id, plugin.stats().record(z, round, win, true, solo, z == mvp));
+            for (ZPlayer z : disconnected.values()) plugin.stats().record(z, round, false, false, solo, false);
             for (ZPlayer z : players.values()) {
                 Player p = z.player();
                 int reward = rewards.getOrDefault(z.id, 0);
                 if (p == null) continue;
                 p.showTitle(Title.title(Msg.mm(win ? "<ok><b>GEWONNEN!" : "<blood><b>GAME OVER"),
-                        Msg.mm("<mut>Runde <txt>" + round + " <dim>·</dim> <mut>" + time),
+                        Msg.mm("<mut>Runde <txt>" + round + " <dim>·</dim> <mut>" + time + (z == mvp ? " <dim>·</dim> <acc>★ MVP" : "")),
                         Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(4), Duration.ofMillis(800))));
-                p.sendMessage(Msg.mm("<dim>────────── " + Msg.LOGO + " <dim>──────────"));
-                p.sendMessage(Msg.mm(win ? "  <ok>Ihr habt alle " + round + " Runden überlebt!" : "  <bad>Ihr seid in Runde " + round + " gefallen."));
-                for (ZPlayer o : players.values())
-                    p.sendMessage(Msg.mm("  <txt>" + Msg.esc(o.name) + " <dim>» <mut>" + o.kills + " Kills · " + o.revives + " Belebt · "
-                            + o.downs + "× am Boden · <g>" + Msg.num(o.goldTotal) + " Gold"));
+                p.sendMessage(Msg.mm("<dim>────────── " + Msg.LOGO + (solo ? " <info>Solo-Übung" : "") + " <dim>──────────"));
+                p.sendMessage(Msg.mm(win ? "  <ok>Ihr habt alle " + round + " Runden überlebt! <dim>(" + time + ")"
+                        : "  <bad>" + (solo ? "Du bist" : "Ihr seid") + " in Runde " + round + " gefallen. <dim>(" + time + ")"));
+                p.sendMessage(Component.empty());
+                List<ZPlayer> sorted = new ArrayList<>(players.values());
+                sorted.sort((x, y) -> Double.compare(score(y), score(x)));
+                for (ZPlayer o : sorted) {
+                    String hover = "<txt><b>" + Msg.esc(o.name) + "</b><newline><mut>Kills: <txt>" + o.kills + " <dim>(" + o.headshotKills + " per Kopfschuss)"
+                            + "<newline><mut>Schaden: <txt>" + Msg.num(Math.round(o.damage))
+                            + "<newline><mut>Kopfschuss-Treffer: <txt>" + o.headshots
+                            + "<newline><mut>Beste Kill-Serie: <txt>" + o.bestCombo
+                            + "<newline><mut>Wiederbelebt: <txt>" + o.revives + " <dim>· <mut>Am Boden: <txt>" + o.downs
+                            + "<newline><mut>Gold verdient: <g>" + Msg.num(o.goldTotal) + " <dim>· <mut>ausgegeben: <g>" + Msg.num(Math.max(0, o.goldTotal - o.gold));
+                    p.sendMessage(Msg.mm("  " + (o == mvp ? "<acc>★ " : "<dim>• ") + "<hover:show_text:'" + hover.replace("'", "") + "'>"
+                            + (o.player() != null ? plugin.ranks().coloredName(o.player()) : "<txt>" + Msg.esc(o.name))
+                            + "</hover> <dim>» <txt>" + o.kills + " <mut>Kills · <txt>" + Msg.num(Math.round(o.damage)) + " <mut>Schaden · <txt>"
+                            + o.headshots + " <mut>✦ · <txt>" + o.revives + " <mut>✚"));
+                }
+                p.sendMessage(Msg.mm("  <dim>(Maus über einen Namen für Details)"));
+                var b = before.get(z.id);
+                if (b != null) {
+                    List<String> rec = new ArrayList<>();
+                    if (solo) {
+                        if (round > b.soloBestRound && b.soloGames > 0) rec.add("Solo-Bestrunde (" + round + ")");
+                    } else {
+                        if (round > b.bestRound && b.games > 0) rec.add("beste Runde (" + round + ")");
+                        if (z.kills > b.bestKills && b.games > 0) rec.add("meiste Kills (" + z.kills + ")");
+                    }
+                    if (!rec.isEmpty()) {
+                        p.sendMessage(Msg.mm("  <acc>🏆 Neuer Rekord: <txt>" + String.join(", ", rec)));
+                        p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.6f, 1.2f);
+                    }
+                }
+                if (z == mvp) p.sendMessage(Msg.mm("  <acc>★ Du bist MVP dieser Partie!"));
                 if (reward > 0) p.sendMessage(Msg.mm("  <acc>+" + reward + " Coins"));
+                if (solo) p.sendMessage(Msg.mm("  <mut>Übungsmodus – keine Coins. Solo-Statistik: <pri>/stats"));
                 p.sendMessage(Msg.mm("<dim>──────────────────────────────"));
                 if (z.state != ZPlayer.State.ALIVE) {
                     z.state = ZPlayer.State.ALIVE;
@@ -797,12 +934,10 @@ public final class Game {
                 }
                 p.getInventory().clear();
             }
-            for (ZPlayer z : players.values()) plugin.stats().record(z, round, win, true);
-            for (ZPlayer z : disconnected.values()) plugin.stats().record(z, round, false, false);
             disconnected.clear();
             disconnectedAt.clear();
             plugin.stats().saveAsync();
-            plugin.lobbyBridge().pushStats(players.values());
+            if (!solo) plugin.lobbyBridge().pushStats(players.values());
             playSound(win ? Sound.UI_TOAST_CHALLENGE_COMPLETE : Sound.ENTITY_WITHER_DEATH, 0.7f);
         }
         plugin.games().changed();
@@ -826,6 +961,9 @@ public final class Game {
         resetMap();
         state = State.WAITING;
         forced = false;
+        solo = false;
+        special = Special.NONE;
+        lastSpecialRound = -99;
         bar.name(Component.empty());
         for (Player p : list) plugin.network().afterGame(p);
         plugin.games().changed();
@@ -1824,6 +1962,11 @@ public final class Game {
     }
 
     // ── Nachrichten ──────────────────────────────────────────────────
+
+    /** MVP-Wertung. */
+    static double score(ZPlayer z) {
+        return z.kills * 10 + z.damage / 20 + z.headshots * 2 + z.revives * 60 - z.downs * 25 + z.bestCombo * 3;
+    }
 
     public void broadcast(String text) {
         for (ZPlayer z : players.values()) {

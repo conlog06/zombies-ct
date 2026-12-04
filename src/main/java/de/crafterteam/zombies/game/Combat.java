@@ -228,8 +228,10 @@ public final class Combat {
             if (!head && pierce < 99) break;   // normale Waffen: nur Kopfschüsse durchschlagen
         }
         double len = hits.isEmpty() ? max : Math.min(max, hits.get(hits.size() - 1).pos.distance(eye.toVector()));
-        Particle.DustOptions dust = new Particle.DustOptions(frostTrail ? Color.fromRGB(170, 230, 255) : Color.fromRGB(255, 230, 150), 0.6f);
-        for (double d = 1.2; d < len; d += 0.9) w.spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)), 1, 0, 0, 0, dust);
+        if (frostTrail || !plugin.cosmetics().trail(p, w, eye, dir, len)) {
+            Particle.DustOptions dust = new Particle.DustOptions(frostTrail ? Color.fromRGB(170, 230, 255) : Color.fromRGB(255, 230, 150), 0.6f);
+            for (double d = 1.2; d < len; d += 0.9) w.spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)), 1, 0, 0, 0, dust);
+        }
         return hits;
     }
 

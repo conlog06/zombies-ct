@@ -26,6 +26,7 @@ public final class ZombiesCommand implements TabExecutor {
 
     @Override
     public boolean onCommand(@NotNull CommandSender s, @NotNull Command cmd, @NotNull String label, String @NotNull [] a) {
+        a = direct(cmd, a);
         String sub = a.length == 0 ? "help" : a[0].toLowerCase();
         Player p = s instanceof Player pl ? pl : null;
         switch (sub) {
@@ -36,6 +37,27 @@ public final class ZombiesCommand implements TabExecutor {
                     if (g == null) Msg.send(p, "<bad>Map nicht gefunden.");
                     else plugin.games().join(p, g);
                 } else plugin.games().quickJoin(p);
+            }
+            case "solo", "uebung", "übung" -> {
+                if (p == null) return true;
+                Game g = plugin.games().get(p);
+                if (g == null) {
+                    // Freie Map suchen (gewünschte oder erste leere)
+                    for (Game x : plugin.games().all())
+                        if (x.playerCount() == 0 && x.joinable() && (a.length < 2 || x.map.id.equalsIgnoreCase(a[1]))) {
+                            g = x;
+                            break;
+                        }
+                    if (g == null) {
+                        Msg.send(p, "<bad>Gerade ist keine Map frei für eine Solo-Übung.");
+                        return true;
+                    }
+                    plugin.games().join(p, g);
+                }
+                g.startSolo(p);
+            }
+            case "kosmetik", "cosmetics", "cosmetic" -> {
+                if (p != null) plugin.menus().openCosmetics(p);
             }
             case "maps", "karten", "auswahl" -> {
                 if (p != null) plugin.menus().openMaps(p);
@@ -153,6 +175,10 @@ public final class ZombiesCommand implements TabExecutor {
                 s.sendMessage(Msg.mm(" <mut>Kills: <txt>" + Msg.num(e.kills) + " <dim>· <mut>Kopfschüsse: <txt>" + Msg.num(e.headshots)));
                 s.sendMessage(Msg.mm(" <mut>Am Boden: <txt>" + e.downs + " <dim>· <mut>Belebt: <txt>" + e.revives + " <dim>· <mut>Gestorben: <txt>" + e.deaths));
                 s.sendMessage(Msg.mm(" <mut>Gold verdient: <g>" + Msg.num(e.gold) + " <dim>· <mut>Runden gesamt: <txt>" + e.rounds));
+                s.sendMessage(Msg.mm(" <mut>Schaden: <txt>" + Msg.num(e.damage) + " <dim>· <mut>Meiste Kills: <txt>" + e.bestKills + " <dim>· <acc>★ MVP: <txt>" + e.mvps));
+                if (e.soloGames > 0)
+                    s.sendMessage(Msg.mm(" <info>Solo-Übung: <mut>Partien <txt>" + e.soloGames + " <dim>· <mut>Beste Runde <blood>" + e.soloBestRound
+                            + " <dim>· <mut>Kills <txt>" + Msg.num(e.soloKills) + " <dim>· <mut>✦ <txt>" + Msg.num(e.soloHeadshots)));
                 long ot = plugin.proxy().onlineTime(id);
                 if (ot > 0) s.sendMessage(Msg.mm(" <mut>Onlinezeit (Netzwerk): <txt>" + ot / 3_600_000 + "h " + (ot / 60_000) % 60 + "m"));
             }
@@ -161,7 +187,10 @@ public final class ZombiesCommand implements TabExecutor {
                 s.sendMessage(Msg.mm(" <pri>/zombies join [map] <dim>– <mut>Partie beitreten"));
                 s.sendMessage(Msg.mm(" <pri>/zombies leave <dim>– <mut>Partie verlassen"));
                 s.sendMessage(Msg.mm(" <pri>/zombies list <dim>– <mut>alle Partien"));
-                s.sendMessage(Msg.mm(" <pri>/zombies maps <dim>– <mut>Map wählen / zuschauen"));
+                s.sendMessage(Msg.mm(" <pri>/maps <dim>– <mut>Map wählen / zuschauen · <pri>/spectate [map]"));
+                s.sendMessage(Msg.mm(" <pri>/solo <dim>– <mut>Solo-Übung (eigene Statistik)"));
+                s.sendMessage(Msg.mm(" <pri>/kosmetik <dim>– <mut>Kill-Effekte & Schuss-Spuren"));
+                s.sendMessage(Msg.mm(" <dim>Kurzbefehle: /stats /leave /maps /solo /kosmetik /rang – ohne /zb"));
                 s.sendMessage(Msg.mm(" <pri>/zombies stats [spieler] <dim>– <mut>Statistiken"));
                 s.sendMessage(Msg.mm(" <pri>/zombies rang [spieler] <dim>– <mut>erkannten Rang anzeigen"));
                 if (s.hasPermission("zombies.start")) s.sendMessage(Msg.mm(" <pri>/zombies start <dim>– <mut>Countdown verkürzen"));
@@ -171,10 +200,26 @@ public final class ZombiesCommand implements TabExecutor {
         return true;
     }
 
+    /** Direktbefehle (/stats, /maps, /leave, /solo …) = /zombies <befehl> … */
+    private static String[] direct(Command cmd, String[] a) {
+        String n = cmd.getName().toLowerCase();
+        if (n.equals("zombies")) return a;
+        String[] r = new String[a.length + 1];
+        r[0] = n;
+        System.arraycopy(a, 0, r, 1, a.length);
+        return r;
+    }
+
     @Override
     public List<String> onTabComplete(@NotNull CommandSender s, @NotNull Command c, @NotNull String l, String @NotNull [] a) {
+        if (!c.getName().equalsIgnoreCase("zombies")) {
+            String[] r = direct(c, a);
+            if (r.length == 2 && List.of("stats", "rang", "spectate").contains(r[0])) return null;
+            if (r.length == 2 && r[0].equals("join")) return plugin.games().all().stream().map(g -> g.map.id).filter(x -> x.startsWith(r[1].toLowerCase())).toList();
+            return List.of();
+        }
         if (a.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate"));
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate", "solo", "kosmetik"));
             if (s.hasPermission("zombies.start")) subs.add("start");
             if (s.hasPermission("zombies.admin")) subs.addAll(List.of("stop", "gold"));
             return subs.stream().filter(x -> x.startsWith(a[0].toLowerCase())).toList();

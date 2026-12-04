@@ -76,6 +76,14 @@ public final class GameListener implements Listener {
             if (!plugin.network().handleLeave(p)) plugin.network().toFallback(p);
             return;
         }
+        if ("solo".equals(tag) && right) {
+            g.startSolo(p);
+            return;
+        }
+        if ("cosmetics".equals(tag) && right) {
+            plugin.menus().openCosmetics(p);
+            return;
+        }
         if ("maps".equals(tag) && right) {
             plugin.menus().openMaps(p);
             return;
@@ -338,6 +346,7 @@ public final class GameListener implements Listener {
     public void onQuit(PlayerQuitEvent e) {
         Game sp = plugin.games().spectating(e.getPlayer());
         if (sp != null) sp.unspectate(e.getPlayer());
+        plugin.cosmetics().forget(e.getPlayer().getUniqueId());
         Game g = game(e.getPlayer());
         if (g == null) return;
         if (g.state() == Game.State.RUNNING && plugin.getConfig().getInt("game.rejoin-seconds", 180) > 0) g.disconnect(e.getPlayer());

@@ -143,6 +143,15 @@ public final class Horde {
             int n = t.boss ? e.count() : Math.max(1, (int) Math.round(e.count() * countMult));
             for (int i = 0; i < n; i++) (t.boss ? bosses : normal).add(t.id);
         }
+        // Sonderrunden
+        Game.Special sp = game.special();
+        if (sp == Game.Special.KOETER && plugin.content().mob("koeter") != null && !normal.isEmpty()) {
+            int n = (int) Math.round(normal.size() * 1.25);
+            normal.clear();
+            for (int i = 0; i < n; i++) normal.add("koeter");
+        } else if (sp == Game.Special.RIESEN && normal.size() > 2) {
+            normal.subList(0, normal.size() / 2).clear();
+        }
         Collections.shuffle(normal);
         // Bosse erscheinen nach gut der Hälfte der Welle
         int at = (int) (normal.size() * 0.55);
@@ -271,6 +280,8 @@ public final class Horde {
         Class<? extends Entity> cls = t.entity.getEntityClass();
         if (cls == null || !LivingEntity.class.isAssignableFrom(cls)) return null;
         double hp = t.health(round, game.difficulty().health * game.scale(t.boss ? "boss-health" : "health"));
+        boolean giant = game.special() == Game.Special.RIESEN && !t.boss;
+        if (giant) hp *= 2.2;
         double dmg = t.damage * game.difficulty().damage;
         Entity spawned = at.getWorld().spawn(at, cls, false, e -> {
             if (!(e instanceof LivingEntity le)) return;
@@ -282,11 +293,11 @@ public final class Horde {
             attr(le, Attribute.MAX_HEALTH, hp);
             le.setHealth(hp);
             attr(le, Attribute.ATTACK_DAMAGE, dmg);
-            attr(le, Attribute.MOVEMENT_SPEED, t.has("stationary") ? 0 : t.speed);
+            attr(le, Attribute.MOVEMENT_SPEED, t.has("stationary") ? 0 : t.speed * (game.special() == Game.Special.HETZJAGD && !t.boss ? 1.3 : 1.0));
             if (t.has("stationary")) attr(le, Attribute.FLYING_SPEED, 0);
             attr(le, Attribute.FOLLOW_RANGE, 64);
             if (t.has("kb-immune") || t.boss) attr(le, Attribute.KNOCKBACK_RESISTANCE, 1);
-            if (t.scale != 1.0) attr(le, Attribute.SCALE, t.scale);
+            if (t.scale != 1.0 || giant) attr(le, Attribute.SCALE, t.scale * (giant ? 1.45 : 1.0));
             if (le instanceof Ageable a) {
                 if (t.baby) a.setBaby();
                 else a.setAdult();
@@ -625,6 +636,7 @@ public final class Horde {
             return 0;
         }
         e.setNoDamageTicks(0);
+        z.damage += Math.min(dmg, e.getHealth());
         plugin.combat().gunDamage(true);
         try {
             e.damage(dmg, p);
@@ -639,7 +651,19 @@ public final class Horde {
         if (ws != null && ws.weapon.special() == de.crafterteam.zombies.content.Weapon.Special.GOLD) gold *= 1.0 + 0.25 * (ws.level + 1);
         int g = (int) Math.round(gold);
         z.addGold(g);
-        if (headshot) z.headshots++;
+        if (headshot) {
+            z.headshots++;
+            if (e.isDead()) {
+                // Kopfschuss-Kill: Bonus-Gold + deutliches Feedback
+                int bonus = (int) Math.round(plugin.getConfig().getInt("game.headshot-kill-gold", 10) * game.goldMultiplier());
+                z.addGold(bonus);
+                g += bonus;
+                z.headshotKills++;
+                p.playSound(p.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.6f, 1.6f);
+                e.getWorld().spawnParticle(Particle.CRIT, e.getEyeLocation(), 12, 0.2, 0.2, 0.2, 0.3);
+                p.sendActionBar(Msg.mm("<acc><b>✦ KOPFSCHUSS</b> <g>+" + bonus + " Gold"));
+            }
+        }
         return Math.max(1, g);
     }
 
@@ -655,9 +679,11 @@ public final class Horde {
             ZPlayer z = game.zp(killer);
             if (z != null) {
                 z.kills++;
+                plugin.cosmetics().killEffect(killer, l);
                 // Kill-Serie: mehrere Kills kurz hintereinander geben Bonus-Gold
                 long now = Bukkit.getCurrentTick();
                 z.combo = now - z.lastKill <= 60 ? z.combo + 1 : 1;
+                z.bestCombo = Math.max(z.bestCombo, z.combo);
                 z.lastKill = now;
                 if (z.combo >= 3) {
                     int bonus = (int) Math.round(Math.min(z.combo, 15) * plugin.getConfig().getInt("game.combo-gold", 3) * game.goldMultiplier());

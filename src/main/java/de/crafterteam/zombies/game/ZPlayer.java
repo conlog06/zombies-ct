@@ -21,7 +21,8 @@ public final class ZPlayer {
     public int gold, goldTotal, kills, downs, revives, deaths, headshots;
     public State state = State.ALIVE;
     public boolean recorded;
-    public int combo;
+    public int combo, bestCombo, headshotKills;
+    public double damage;
     public long lastKill;
     public final WeaponSlot[] slots = new WeaponSlot[4];
     public final Set<Perk> perks = EnumSet.noneOf(Perk.class);

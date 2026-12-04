@@ -76,6 +76,17 @@ Server starten – er wird automatisch in `Sackgasse` umbenannt, konvertiert und
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
 
+## Neu in 1.7
+
+- **Auswertung nach der Partie**: Kills, Schaden, Kopfschüsse, Wiederbelebungen pro Spieler (Maus drüber = Details wie
+  beste Kill-Serie, Gold verdient/ausgegeben), **★ MVP** und **🏆 neue Rekorde** (beste Runde, meiste Kills).
+- **Kopfschüsse** lohnen sich: 1,5× Schaden, Kopfschuss-Kill gibt +10 Gold, eigener Sound, Partikel & „✦ KOPFSCHUSS“.
+- **Kosmetik für LobbySystem-Coins** (`/kosmetik` oder Stern in der Wartelobby): 7 Kill-Effekte und 6 Schuss-Spuren,
+  2× klicken zum Kaufen, Klick zum Aus-/Abwählen. `zombies.cosmetics.all` = alles gratis.
+- **Sonderrunden** (ab Runde 4, 25 %): Goldrausch, Nebelrunde, Köter-Runde, Riesenrunde, Hetzjagd.
+- **Solo-Übung** (`/solo` oder Zielscheibe in der Wartelobby): allein spielen, eigene Solo-Statistik in `/stats`, keine Coins.
+- **Kurzbefehle**: `/stats`, `/maps`, `/leave`, `/spectate`, `/solo`, `/kosmetik`, `/rang`, `/join` – ohne `/zb`.
+
 ## Neu in 1.6
 
 - **Pro Map eigene Tab-Liste**: Wer in einer Partie ist, sieht im Tab (und in der Welt) nur Mitspieler und Zuschauer

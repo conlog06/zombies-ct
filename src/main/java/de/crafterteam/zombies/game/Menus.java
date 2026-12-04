@@ -146,6 +146,36 @@ public final class Menus implements Listener {
         p.openInventory(h.inv);
     }
 
+    /** Kosmetik-Menü: Kill-Effekte (oben) und Schuss-Spuren (unten), Kauf mit LobbySystem-Coins. */
+    public void openCosmetics(Player p) {
+        var cos = plugin.cosmetics();
+        Holder h = create(6, "<acc><b>Kosmetik");
+        h.inv.setItem(4, Items.of(Material.SUNFLOWER, "<acc><b>Deine Coins", "<mut>Lade …"));
+        plugin.lobbyBridge().coins(p.getUniqueId()).thenAccept(c -> Bukkit.getScheduler().runTask(plugin, () -> {
+            if (p.getOpenInventory().getTopInventory() == h.inv)
+                h.inv.setItem(4, Items.of(Material.SUNFLOWER, "<acc><b>" + (c < 0 ? "?" : Msg.num(c)) + " Coins", "<mut>Coins verdienst du in allen Spielmodi")); 
+        }));
+        h.inv.setItem(9, Items.of(Material.DIAMOND_SWORD, "<pri><b>Kill-Effekte", "<mut>Erscheinen, wenn du einen Gegner tötest"));
+        h.inv.setItem(36, Items.of(Material.CROSSBOW, "<pri><b>Schuss-Spuren", "<mut>Die Spur deiner Schüsse"));
+        int ki = 10, ti = 37;
+        for (var c : de.crafterteam.zombies.cosmetic.Cosmetics.Cosmetic.values()) {
+            boolean kill = c.cat == de.crafterteam.zombies.cosmetic.Cosmetics.Category.KILL;
+            int slot = kill ? ki++ : ti++;
+            if (slot % 9 == 8) continue;
+            boolean owns = cos.owns(p, c);
+            boolean sel = cos.selected(p, c.cat) == c;
+            ItemStack it = Items.of(c.icon, (sel ? "<ok><b>✔ " : owns ? "<txt><b>" : "<mut><b>") + c.name,
+                    "<mut>" + c.desc, "",
+                    sel ? "<ok>Ausgewählt <dim>– Klick zum Abwählen" : owns ? "<info>» Klick zum Auswählen" : "<acc>" + Msg.num(cos.price(c)) + " Coins <dim>– 2× klicken zum Kaufen");
+            if (sel) it.editMeta(m -> m.setEnchantmentGlintOverride(true));
+            h.inv.setItem(slot, it);
+            h.actions.put(slot, pl -> cos.buy(pl, c, () -> openCosmetics(pl)));
+        }
+        h.inv.setItem(49, Items.of(Material.BARRIER, "<mut>Schließen"));
+        h.actions.put(49, Player::closeInventory);
+        p.openInventory(h.inv);
+    }
+
     public void openDifficulty(Player p, Game g) {
         Holder h = create(3, "<pri><b>Schwierigkeit");
         int slot = 11;

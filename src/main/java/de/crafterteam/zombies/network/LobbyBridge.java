@@ -317,6 +317,47 @@ public final class LobbyBridge {
         return coins;
     }
 
+    /** Coins abziehen, nur wenn genug da sind (atomar). Ergebnis: true = bezahlt. */
+    public java.util.concurrent.CompletableFuture<Boolean> spend(UUID id, long amount) {
+        java.util.concurrent.CompletableFuture<Boolean> f = new java.util.concurrent.CompletableFuture<>();
+        if (!enabled || db.isShutdown() || !coinsTable) {
+            f.complete(false);
+            return f;
+        }
+        db.execute(() -> {
+            try (PreparedStatement ps = conn().prepareStatement("update ls_players set coins = coins - ? where uuid = ? and coins >= ?")) {
+                ps.setLong(1, amount);
+                ps.setString(2, id.toString());
+                ps.setLong(3, amount);
+                f.complete(ps.executeUpdate() > 0);
+            } catch (SQLException e) {
+                plugin.getLogger().log(Level.WARNING, "LobbySystem-Integration (Coins): " + e.getMessage());
+                f.complete(false);
+            }
+        });
+        return f;
+    }
+
+    /** Aktueller Coin-Stand (-1 = unbekannt). */
+    public java.util.concurrent.CompletableFuture<Long> coins(UUID id) {
+        java.util.concurrent.CompletableFuture<Long> f = new java.util.concurrent.CompletableFuture<>();
+        if (!enabled || db.isShutdown() || !coinsTable) {
+            f.complete(-1L);
+            return f;
+        }
+        db.execute(() -> {
+            try (PreparedStatement ps = conn().prepareStatement("select coins from ls_players where uuid = ?")) {
+                ps.setString(1, id.toString());
+                try (java.sql.ResultSet rs = ps.executeQuery()) {
+                    f.complete(rs.next() ? rs.getLong(1) : 0L);
+                }
+            } catch (SQLException e) {
+                f.complete(-1L);
+            }
+        });
+        return f;
+    }
+
     public void pushStats(Collection<ZPlayer> players) {
         if (!enabled || players.isEmpty()) return;
         List<Object[]> rows = new ArrayList<>();
