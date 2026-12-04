@@ -240,7 +240,7 @@ public final class Game {
     }
 
     public boolean joinable() {
-        return (state == State.WAITING || state == State.COUNTDOWN) && players.size() < map.maxPlayers;
+        return !solo && (state == State.WAITING || state == State.COUNTDOWN) && players.size() < map.maxPlayers;
     }
 
     public List<ZPlayer> alivePlayers() {
