@@ -279,9 +279,8 @@ public final class Horde {
     private ZMob spawn(MobType t, Location at) {
         Class<? extends Entity> cls = t.entity.getEntityClass();
         if (cls == null || !LivingEntity.class.isAssignableFrom(cls)) return null;
-        double hp = t.health(round, game.difficulty().health * game.scale(t.boss ? "boss-health" : "health"));
         boolean giant = game.special() == Game.Special.RIESEN && !t.boss;
-        if (giant) hp *= 2.2;
+        double hp = t.health(round, game.difficulty().health * game.scale(t.boss ? "boss-health" : "health")) * (giant ? 2.2 : 1.0);
         double dmg = t.damage * game.difficulty().damage;
         Entity spawned = at.getWorld().spawn(at, cls, false, e -> {
             if (!(e instanceof LivingEntity le)) return;
