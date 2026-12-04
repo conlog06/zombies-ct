@@ -26,6 +26,20 @@ public final class Content {
         File f = new File(plugin.getDataFolder(), "mobs.yml");
         if (!f.exists()) plugin.saveResource("mobs.yml", false);
         YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
+        // Neue Standard-Version im Plugin (z. B. Gegner ersetzt) → alte Datei sichern und ersetzen
+        var def = plugin.getResource("mobs.yml");
+        if (def != null) {
+            int jarVersion = YamlConfiguration.loadConfiguration(new InputStreamReader(def, StandardCharsets.UTF_8)).getInt("version", 0);
+            int fileVersion = y.getInt("version", 0);
+            if (jarVersion > fileVersion && plugin.getConfig().getBoolean("mobs-auto-update", true)) {
+                File backup = new File(plugin.getDataFolder(), "mobs-alt-" + fileVersion + ".yml");
+                if (f.renameTo(backup) || f.delete()) {
+                    plugin.saveResource("mobs.yml", true);
+                    y = YamlConfiguration.loadConfiguration(f);
+                    plugin.getLogger().info("mobs.yml auf Version " + jarVersion + " aktualisiert (alte Datei: " + backup.getName() + ").");
+                }
+            }
+        }
         // fehlende Einträge aus der Standard-Datei ergänzen (neue Gegner nach Updates)
         var in = plugin.getResource("mobs.yml");
         if (in != null) y.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));

@@ -76,6 +76,13 @@ Server starten – er wird automatisch in `Sackgasse` umbenannt, konvertiert und
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
 
+## Neu in 1.7.1
+
+- **Kräuterhexe raus** – ersetzt durch den **Gruftwächter** (Zombie-Dorfbewohner mit Schaufel). Die mobs.yml auf dem
+  Server wird automatisch aktualisiert (alte Datei: `mobs-alt-0.yml`).
+- **Leichterer Einstieg** (`easy-start`): Runde 1 mit 65 % Gegnern & Leben, 55 % Schaden, langsameren Spawns und
+  +100 Startgold – bis Runde 7 steigt es gleichmäßig auf normal. Bosse bleiben unverändert.
+
 ## Neu in 1.7
 
 - **Auswertung nach der Partie**: Kills, Schaden, Kopfschüsse, Wiederbelebungen pro Spieler (Maus drüber = Details wie

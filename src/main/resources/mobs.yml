@@ -13,6 +13,9 @@
 #   teleport:<ticks>, summon:<ticks>:<gegner>:<anzahl>, fireball:<ticks>, fire-trail,
 #   pulse-explode:<ticks>:<schaden>:<gegner>, lightning:<ticks>:<schaden>, earthquake:<ticks>
 
+# Version der Standard-Datei: ist die Datei auf dem Server älter, wird sie ersetzt (alte als mobs-alt-<n>.yml gesichert)
+version: 2
+
 mobs:
   # ── Totenstadt ────────────────────────────────────────────────
   streuner:
@@ -191,13 +194,15 @@ mobs:
     health: 8
     damage: 1
     speed: 0.3
-  kraeuterhexe:
-    name: Kräuterhexe
-    entity: WITCH
-    health: 30
+  # Ersetzt die Kräuterhexe (Tränke waren zu stark)
+  gruftwaechter:
+    name: Gruftwächter
+    entity: ZOMBIE_VILLAGER
+    health: 24
     health-per-round: 1.5
-    damage: 2
-    speed: 0.25
+    damage: 3
+    speed: 0.24
+    weapon: IRON_SHOVEL
   wolfsmensch:
     name: Wolfsmensch
     entity: ZOMBIE
@@ -335,20 +340,20 @@ themes:
       1: 'moderleiche:9'
       2: 'moderleiche:7,schleimling:4'
       3: 'moderleiche:8,schleimling:4,glibber:4'
-      4: 'moderleiche:8,schleimling:4,glibber:3,kraeuterhexe:3'
+      4: 'moderleiche:8,schleimling:4,glibber:3,gruftwaechter:3'
       5: 'wolfsmensch:6,koeter:6'
-      6: 'moderleiche:13,kraeuterhexe:4'
-      7: 'moderleiche:12,schleimling:3,kraeuterhexe:3'
+      6: 'moderleiche:13,gruftwaechter:4'
+      7: 'moderleiche:12,schleimling:3,gruftwaechter:3'
       8: 'moderleiche:12,grunzer:5'
       9: 'moderleiche:14,schleimling:4,glibber:4'
-      10: 'moderleiche:16,schleimling:4,kraeuterhexe:4,schleimkoenig:1'
+      10: 'moderleiche:16,schleimling:4,gruftwaechter:4,schleimkoenig:1'
       11: 'moderleiche:17,doerrleiche:10'
       12: 'moderleiche:17,knochenritter:12'
       13: 'moderleiche:13,doerrleiche:8,knochenritter:8'
-      14: 'moderleiche:23,knochenritter:6,kraeuterhexe:4'
+      14: 'moderleiche:23,knochenritter:6,gruftwaechter:4'
       15: 'wolfsmensch:18,koeter:15'
       16: 'moderleiche:15,doerrleiche:8,knochenritter:8'
-      17: 'moderleiche:15,doerrleiche:6,knochenritter:6,kraeuterhexe:6'
+      17: 'moderleiche:15,doerrleiche:6,knochenritter:6,gruftwaechter:6'
       18: 'moderleiche:22,grunzer:8'
       19: 'moderleiche:20,doerrleiche:8,knochenritter:8'
       20: 'moderleiche:21,doerrleiche:8,knochenritter:8,der_verdorrte:1'

@@ -160,6 +160,19 @@ public final class Game {
     public boolean solo() {
         return solo;
     }
+
+    /**
+     * Leichter Einstieg: Faktor für die ersten Runden (easy-start.<key> in Runde 1, steigt linear bis easy-start.rounds auf 1).
+     */
+    public double easy(String key) {
+        var c = plugin.getConfig();
+        if (!c.getBoolean("easy-start.enabled", true)) return 1.0;
+        int until = c.getInt("easy-start.rounds", 6);
+        double base = c.getDouble("easy-start." + key, 1.0);
+        if (round >= until || until <= 1) return 1.0;
+        double t = (Math.max(1, round) - 1) / (double) (until - 1);
+        return base + (1.0 - base) * t;
+    }
     private BukkitTask task;
     private int tickCount;
     private final Scoreboard board;
@@ -755,7 +768,8 @@ public final class Game {
         resetMap();
         clearLeaderboard();
         Location spawn = map.spawn();
-        int startGold = plugin.getConfig().getInt("game.start-gold", 0);
+        int startGold = plugin.getConfig().getInt("game.start-gold", 0)
+                + (plugin.getConfig().getBoolean("easy-start.enabled", true) ? plugin.getConfig().getInt("easy-start.start-gold", 100) : 0);
         for (ZPlayer z : players.values()) {
             Player p = z.player();
             if (p == null) continue;

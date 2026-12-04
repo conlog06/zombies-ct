@@ -239,3 +239,16 @@ cosmetics:
 # Kurzbefehle ohne /zb: /stats /maps /leave /spectate /solo /kosmetik /rang /join
 commands:
   direct: true
+
+# Leichter Einstieg: in Runde 1 gelten diese Faktoren, bis Runde "rounds" steigt es gleichmäßig auf normal.
+easy-start:
+  enabled: true
+  rounds: 7
+  mobs: 0.65            # weniger Gegner
+  health: 0.65          # weniger Leben
+  damage: 0.55          # weniger Schaden
+  spawn-interval: 1.8   # Gegner kommen langsamer nach
+  start-gold: 100       # zusätzliches Startgold
+
+# mobs.yml automatisch ersetzen, wenn das Plugin eine neuere Version mitbringt (alte Datei wird gesichert)
+mobs-auto-update: true

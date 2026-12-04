@@ -133,7 +133,8 @@ public final class Horde {
         List<String> normal = new ArrayList<>();
         List<String> bosses = new ArrayList<>();
         // weniger Gegner bei 1–2 Spielern (config scaling), ab 3 normal
-        double countMult = game.scale("mobs") + plugin.getConfig().getDouble("game.extra-mobs-per-player", 0.0) * Math.max(0, game.playerCount() - 3);
+        double countMult = (game.scale("mobs") + plugin.getConfig().getDouble("game.extra-mobs-per-player", 0.0) * Math.max(0, game.playerCount() - 3))
+                * game.easy("mobs");
         for (Theme.Entry e : game.theme.wave(round, plugin.content().mobs())) {
             MobType t = plugin.content().mob(e.mob());
             if (t == null) {
@@ -197,7 +198,7 @@ public final class Horde {
 
     private void spawnTick(long now) {
         if (queue.isEmpty() || now < nextSpawn) return;
-        int maxAlive = (int) Math.round((plugin.getConfig().getInt("game.max-alive", 24) + 4 * Math.max(0, game.playerCount() - 1)) * game.scale("max-alive"));
+        int maxAlive = (int) Math.round((plugin.getConfig().getInt("game.max-alive", 24) + 4 * Math.max(0, game.playerCount() - 1)) * game.scale("max-alive") * game.easy("mobs"));
         int per = 1 + round / 12;
         for (int i = 0; i < per && !queue.isEmpty() && mobs.size() < maxAlive; i++) {
             MobType t = plugin.content().mob(queue.peekFirst());
@@ -211,7 +212,7 @@ public final class Horde {
             if (t.boss || t.has("stationary")) spawnInside(t, win);
             else spawnAt(t, win);
         }
-        nextSpawn = now + Math.max(4, plugin.getConfig().getInt("game.spawn-interval", 12) - round / 5);
+        nextSpawn = now + Math.max(4, Math.round((plugin.getConfig().getInt("game.spawn-interval", 12) - round / 5) * game.easy("spawn-interval")));
     }
 
     private ZMap.Window pickWindow() {
@@ -280,8 +281,9 @@ public final class Horde {
         Class<? extends Entity> cls = t.entity.getEntityClass();
         if (cls == null || !LivingEntity.class.isAssignableFrom(cls)) return null;
         boolean giant = game.special() == Game.Special.RIESEN && !t.boss;
-        double hp = t.health(round, game.difficulty().health * game.scale(t.boss ? "boss-health" : "health")) * (giant ? 2.2 : 1.0);
-        double dmg = t.damage * game.difficulty().damage;
+        double hp = t.health(round, game.difficulty().health * game.scale(t.boss ? "boss-health" : "health")) * (giant ? 2.2 : 1.0)
+                * (t.boss ? 1.0 : game.easy("health"));
+        double dmg = t.damage * game.difficulty().damage * (t.boss ? 1.0 : game.easy("damage"));
         Entity spawned = at.getWorld().spawn(at, cls, false, e -> {
             if (!(e instanceof LivingEntity le)) return;
             game.tagEntity(le);
