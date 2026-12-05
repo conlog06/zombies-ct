@@ -87,7 +87,7 @@ public final class ZombiesPlugin extends JavaPlugin {
         register("zombies", zc);
         // Kurzbefehle ohne /zb – Aliase aus der config: commands.direct: false schaltet sie ab
         if (getConfig().getBoolean("commands.direct", true))
-            for (String c : java.util.List.of("stats", "maps", "leave", "spectate", "solo", "kosmetik", "rang", "join")) register(c, zc);
+            for (String c : java.util.List.of("stats", "maps", "leave", "spectate", "solo", "kosmetik", "rang", "join", "folgen", "teilen")) register(c, zc);
         register("zsetup", setup);
 
         // Welten sind evtl. erst nach dem Start geladen → Partien einen Tick später anlegen

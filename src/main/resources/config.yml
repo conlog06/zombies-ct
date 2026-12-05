@@ -86,6 +86,11 @@ game:
   headshot-multiplier: 1.5
   # Bonus-Gold für einen Kill per Kopfschuss
   headshot-kill-gold: 10
+  # Tote: Leiche (Mannequin mit Skin) am Todesort, Zuschauer-Kamera bleibt in Reichweite der Mitspieler
+  corpses: true
+  spectator-range: 70
+  # /teilen <spieler> <menge>: Mindestmenge
+  share-min: 10
   max-perks: 3             # 0 = unbegrenzt
   perks-need-power: true
   ultimate-needs-power: true

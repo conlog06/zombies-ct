@@ -76,6 +76,16 @@ Server starten – er wird automatisch in `Sackgasse` umbenannt, konvertiert und
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
 
+## Neu in 1.8
+
+- **Am Boden liegen**: Wer am Boden ist, liegt flach und kriecht langsam (statt zu stehen).
+- **Tot = Zuschauer mit Teleport**: Am Todesort bleibt eine **Leiche mit deinem Skin** liegen, die Kamera springt zu
+  einem Mitspieler. Klickbare Knöpfe `[Name]` (teleportieren) und `[👁]` (aus seiner Sicht zuschauen), `/folgen <spieler>`.
+  Wer zu weit wegfliegt, landet wieder beim Team. Gilt auch für Zuschauer.
+- **Gold teilen**: `/teilen <spieler> <menge>`.
+- **Performance**: Gegner-KI sucht ihr Ziel nur noch alle 4 Ticks (versetzt), Fähigkeiten alle 2 Ticks, Config-Werte und
+  Spawn-Punkte werden pro Runde zwischengespeichert, Rang-Abgleich seltener.
+
 ## Neu in 1.7.2
 
 - **Bosse passen sich komplett an die Spielerzahl an** (`boss-scaling`): Leben, Nahkampf-Schaden, Fähigkeiten-Schaden

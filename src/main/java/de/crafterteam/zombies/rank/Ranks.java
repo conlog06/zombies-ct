@@ -65,7 +65,7 @@ public final class Ranks implements Listener {
             }
         }
         plugin.getLogger().info(ranks.size() + " Ränge geladen (Quelle: " + source() + ").");
-        Bukkit.getScheduler().runTaskTimer(plugin, this::applyAll, 40L, 20L);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::applyAll, 40L, 40L);
     }
 
     public void load() {

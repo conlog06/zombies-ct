@@ -34,6 +34,12 @@ commands:
     description: Erkannten Rang anzeigen
   join:
     description: Zombies-Partie beitreten
+  folgen:
+    description: Als Toter/Zuschauer zu Mitspielern teleportieren
+    aliases: [follow, zbtp]
+  teilen:
+    description: Gold an einen Mitspieler geben
+    aliases: [goldgeben]
   zsetup:
     description: Zombies-Maps einrichten
     permission: zombies.admin

@@ -549,6 +549,7 @@ public final class Game {
         ZPlayer z = players.remove(p.getUniqueId());
         if (z == null) return;
         if (z.downedLabel != null) z.downedLabel.remove();
+        removeCorpse(z);
         p.hideBossBar(bar);
         p.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
         resetPlayer(p);
@@ -569,6 +570,8 @@ public final class Game {
         if (z == null) return;
         if (z.downedLabel != null) z.downedLabel.remove();
         z.downedLabel = null;
+        removeCorpse(z);
+        pose(p, false);
         if (z.state == ZPlayer.State.DOWNED) z.state = ZPlayer.State.DEAD;
         disconnected.put(z.id, z);
         disconnectedAt.put(z.id, System.currentTimeMillis());
@@ -707,6 +710,7 @@ public final class Game {
     }
 
     private void resetPlayer(Player p) {
+        pose(p, false);
         p.setGameMode(GameMode.ADVENTURE);
         p.getInventory().clear();
         p.getInventory().setArmorContents(null);
@@ -799,6 +803,8 @@ public final class Game {
             if (p == null) continue;
             if (z.state == ZPlayer.State.DEAD) {
                 z.state = ZPlayer.State.ALIVE;
+                removeCorpse(z);
+                p.setSpectatorTarget(null);
                 p.setGameMode(GameMode.ADVENTURE);
                 p.teleport(spawn);
                 p.setHealth(maxHealth(p));
@@ -943,6 +949,9 @@ public final class Game {
                 if (z.state != ZPlayer.State.ALIVE) {
                     z.state = ZPlayer.State.ALIVE;
                     if (z.downedLabel != null) z.downedLabel.remove();
+                    removeCorpse(z);
+                    p.setSpectatorTarget(null);
+                    pose(p, false);
                     p.setGameMode(GameMode.ADVENTURE);
                     p.teleport(map.spawn());
                 }
@@ -1054,6 +1063,7 @@ public final class Game {
         if (tickCount % 4 == 0) {
             updateDisplay();
             atmosphere.tick(state == State.RUNNING, state == State.RUNNING && horde.boss() != null);
+            if (state == State.RUNNING) keepSpectatorsNear();
         }
     }
 
@@ -1105,7 +1115,7 @@ public final class Game {
         }
         long left = Math.max(0, (z.downedUntil - now) / 20);
         if (z.downedLabel != null) {
-            z.downedLabel.teleport(p.getLocation().add(0, 1.4, 0));
+            z.downedLabel.teleport(p.getLocation().add(0, 1.0, 0));
             z.downedLabel.text(Msg.mm("<blood><b>AM BODEN</b>\n<txt>" + left + "s " + (helper != null ? Msg.bar(z.reviveProgress, needed, 10, "ok", "dim") : "<mut>Ducken zum Beleben")));
         }
         p.sendActionBar(Msg.mm("<blood>Du liegst am Boden! <mut>Noch <txt>" + left + "s <mut>– ein Mitspieler muss dich beleben"));
@@ -1122,10 +1132,11 @@ public final class Game {
         z.downedUntil = Bukkit.getCurrentTick() + 20L * plugin.getConfig().getInt("game.bleed-out-seconds", 30);
         p.setHealth(Math.min(maxHealth(p), 1));
         p.setFireTicks(0);
-        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 20 * 60, 6, true, false, false));
+        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 20 * 60, 4, true, false, false));
         p.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 20 * 60, 0, true, false, false));
         jump(p, false);
-        z.downedLabel = text(p.getLocation().add(0, 1.4, 0), "<blood><b>AM BODEN");
+        pose(p, true);
+        z.downedLabel = text(p.getLocation().add(0, 1.0, 0), "<blood><b>AM BODEN");
         broadcast("<blood>" + Msg.esc(z.name) + " liegt am Boden! <mut>Ducke dich neben ihm, um ihn zu beleben.");
         playSound(Sound.ENTITY_PLAYER_HURT_ON_FIRE, 1f);
         horde.retarget();
@@ -1143,6 +1154,7 @@ public final class Game {
             p.removePotionEffect(PotionEffectType.SLOWNESS);
             p.removePotionEffect(PotionEffectType.DARKNESS);
             jump(p, true);
+            pose(p, false);
             p.setHealth(Math.max(1, maxHealth(p) * 0.5));
             Msg.send(p, "<ok>Du wurdest von " + Msg.esc(helper.name) + " belebt!");
         }
@@ -1162,6 +1174,9 @@ public final class Game {
             p.removePotionEffect(PotionEffectType.SLOWNESS);
             p.removePotionEffect(PotionEffectType.DARKNESS);
             jump(p, true);
+            pose(p, false);
+            removeCorpse(z);
+            p.setSpectatorTarget(null);
             p.setGameMode(GameMode.ADVENTURE);
             if (dead) {
                 p.teleport(spawn);
@@ -1181,10 +1196,169 @@ public final class Game {
         if (mh != null) mh.setBaseValue(20);
         for (PotionEffect e : p.getActivePotionEffects()) p.removePotionEffect(e.getType());
         jump(p, true);
+        pose(p, false);
+        spawnCorpse(z, p);
         p.setGameMode(GameMode.SPECTATOR);
         broadcast("<blood>☠ " + Msg.esc(z.name) + " ist gestorben. <mut>Kommt nächste Runde zurück.");
         playSound(Sound.ENTITY_WITHER_HURT, 0.6f);
-        if (alivePlayers().isEmpty()) end(false);
+        if (alivePlayers().isEmpty()) {
+            end(false);
+            return;
+        }
+        // Kamera zu einem Mitspieler + Teleport-Knöpfe
+        List<ZPlayer> alive = alivePlayers();
+        Player follow = alive.get(0).player();
+        if (follow != null) {
+            p.teleport(follow.getLocation());
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (p.isOnline() && p.getGameMode() == GameMode.SPECTATOR && follow.isOnline()) p.setSpectatorTarget(follow);
+            }, 5L);
+        }
+        Msg.send(p, "<mut>Du schaust zu, bis die nächste Runde beginnt. <dim>Shift = freie Kamera");
+        sendTeleportButtons(p);
+    }
+
+    /** Gold an einen Mitspieler geben (/teilen). */
+    public void shareGold(Player p, String name, String amount) {
+        ZPlayer z = zp(p);
+        Player t = Bukkit.getPlayerExact(name);
+        ZPlayer tz = t == null ? null : zp(t);
+        if (z == null || tz == null || tz == z) {
+            Msg.send(p, "<bad>Dieser Spieler ist nicht in deiner Partie.");
+            return;
+        }
+        int n;
+        try {
+            n = Integer.parseInt(amount.replace(".", ""));
+        } catch (NumberFormatException ex) {
+            Msg.send(p, "<bad>Ungültige Menge.");
+            return;
+        }
+        int min = plugin.getConfig().getInt("game.share-min", 10);
+        if (n < min) {
+            Msg.send(p, "<bad>Mindestens " + min + " Gold.");
+            return;
+        }
+        if (z.gold < n) {
+            notEnough(p, n - z.gold);
+            return;
+        }
+        z.gold -= n;
+        tz.gold += n;
+        Msg.send(p, "<ok>Du hast <txt>" + Msg.esc(t.getName()) + " <g>" + Msg.num(n) + " Gold <ok>gegeben.");
+        Msg.send(t, "<ok>" + Msg.esc(p.getName()) + " hat dir <g>" + Msg.num(n) + " Gold <ok>gegeben!");
+        t.playSound(t.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.4f);
+    }
+
+    /** Klickbare Teleport-/Folgen-Knöpfe für Tote und Zuschauer. */
+    public void sendTeleportButtons(Player p) {
+        StringBuilder b = new StringBuilder("<mut>Teleport: ");
+        int n = 0;
+        for (ZPlayer o : players.values()) {
+            Player op = o.player();
+            if (op == null || op == p || !o.alive()) continue;
+            String name = Msg.esc(op.getName());
+            b.append("<click:run_command:'/zombies tp ").append(op.getName()).append("'><hover:show_text:'<mut>Zu ").append(name)
+                    .append(" teleportieren'><pri>[").append(name).append("]</pri></hover></click> ")
+                    .append("<click:run_command:'/zombies tp ").append(op.getName()).append(" folgen'><hover:show_text:'<mut>Aus Sicht von ")
+                    .append(name).append(" zuschauen'><dim>[👁]</dim></hover></click>  ");
+            n++;
+        }
+        if (n > 0) Msg.send(p, b.toString());
+    }
+
+    /** /zombies tp <spieler> [folgen] – für Tote und Zuschauer dieser Partie. */
+    public boolean spectatorTeleport(Player p, String name, boolean follow) {
+        ZPlayer self = zp(p);
+        boolean allowed = isSpectator(p) || (self != null && self.state == ZPlayer.State.DEAD);
+        if (!allowed) {
+            Msg.send(p, "<bad>Teleportieren geht nur als Zuschauer oder wenn du tot bist.");
+            return false;
+        }
+        Player t = Bukkit.getPlayerExact(name);
+        ZPlayer tz = t == null ? null : zp(t);
+        if (tz == null || t == p) {
+            Msg.send(p, "<bad>Dieser Spieler ist nicht in deiner Partie.");
+            sendTeleportButtons(p);
+            return false;
+        }
+        p.setSpectatorTarget(null);
+        p.teleport(t.getLocation());
+        if (follow) Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline() && p.getGameMode() == GameMode.SPECTATOR && t.isOnline()) p.setSpectatorTarget(t);
+        }, 3L);
+        p.sendActionBar(Msg.mm("<mut>" + (follow ? "Du schaust mit " : "Bei ") + "<txt>" + Msg.esc(t.getName()) + (follow ? " <dim>(Shift = loslassen)" : "")));
+        return true;
+    }
+
+    /** Tote/Zuschauer nicht zu weit weg fliegen lassen. */
+    private void keepSpectatorsNear() {
+        List<Player> watchers = new ArrayList<>();
+        for (ZPlayer z : players.values()) if (z.state == ZPlayer.State.DEAD && z.player() != null) watchers.add(z.player());
+        for (UUID id : spectators) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) watchers.add(p);
+        }
+        if (watchers.isEmpty()) return;
+        double max = plugin.getConfig().getDouble("game.spectator-range", 70);
+        List<ZPlayer> alive = alivePlayers();
+        for (Player p : watchers) {
+            if (p.getSpectatorTarget() != null) continue;
+            Player near = null;
+            double best = Double.MAX_VALUE;
+            for (ZPlayer o : alive) {
+                Player op = o.player();
+                if (op == null || op.getWorld() != p.getWorld()) continue;
+                double d = op.getLocation().distanceSquared(p.getLocation());
+                if (d < best) {
+                    best = d;
+                    near = op;
+                }
+            }
+            if (near != null && best > max * max) {
+                p.teleport(near.getLocation().add(0, 2, 0));
+                p.sendActionBar(Msg.mm("<mut>Zu weit weg – zurück bei <txt>" + Msg.esc(near.getName())));
+            } else if (near == null && p.getWorld() != world() && map.spawn() != null) p.teleport(map.spawn());
+        }
+    }
+
+    /** Liegen (Kriechen) oder normal stehen. */
+    private static void pose(Player p, boolean lying) {
+        try {
+            if (lying) p.setPose(org.bukkit.entity.Pose.SWIMMING, true);
+            else p.setPose(org.bukkit.entity.Pose.STANDING, false);
+        } catch (Throwable ignored) {
+            // ältere Server ohne festgelegte Posen
+        }
+    }
+
+    /** Leiche (Mannequin mit Skin) am Todesort – verschwindet, wenn der Spieler zurückkommt. */
+    private void spawnCorpse(ZPlayer z, Player p) {
+        removeCorpse(z);
+        if (!plugin.getConfig().getBoolean("game.corpses", true)) return;
+        try {
+            Location l = p.getLocation();
+            l.setPitch(0);
+            z.corpse = l.getWorld().spawn(l, org.bukkit.entity.Mannequin.class, m -> {
+                m.setProfile(io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(p.getPlayerProfile()));
+                m.setImmovable(true);
+                m.setInvulnerable(true);
+                m.setSilent(true);
+                m.setPersistent(false);
+                m.setPose(org.bukkit.entity.Pose.SWIMMING, true);
+                m.setDescription(Msg.mm("<blood>☠ " + Msg.esc(p.getName())));
+                tagEntity(m);
+            });
+        } catch (Throwable t) {
+            plugin.getLogger().fine("Leiche nicht möglich: " + t.getMessage());
+        }
+    }
+
+    private static void removeCorpse(ZPlayer z) {
+        if (z.corpse != null) {
+            z.corpse.remove();
+            z.corpse = null;
+        }
     }
 
     private static void jump(Player p, boolean normal) {
@@ -2044,6 +2218,7 @@ public final class Game {
                 + "<click:run_command:'/zombies leave'><hover:show_text:'<mut>Zuschauen beenden'><bad>[Verlassen]</bad></hover></click> "
                 + "<click:run_command:'/zombies maps'><hover:show_text:'<mut>Andere Map wählen'><pri>[Maps]</pri></hover></click>");
         p.sendActionBar(Msg.mm("<mut>Zahlentasten: zu Spielern springen"));
+        sendTeleportButtons(p);
         return true;
     }
 

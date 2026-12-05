@@ -32,6 +32,8 @@ public final class ZPlayer {
     public int reviveProgress;
     public UUID reviver;
     public TextDisplay downedLabel;
+    /** Liegende Leiche (Mannequin) eines toten Spielers. */
+    public org.bukkit.entity.Entity corpse;
     // Glückskiste
     public Weapon luckyWeapon;
     public long luckyUntil;

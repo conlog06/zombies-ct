@@ -129,6 +129,7 @@ public final class Horde {
 
     public void startRound(int round) {
         this.round = round;
+        cacheConfig();
         queue.clear();
         List<String> normal = new ArrayList<>();
         List<String> bosses = new ArrayList<>();
@@ -169,6 +170,26 @@ public final class Horde {
         }
     }
 
+    // Performance: Config-Werte pro Runde zwischenspeichern statt jeden Tick pro Gegner zu lesen
+    private int cBreakTicks = 18, cStuck = 45, cGlowAt = 3, cMaxAlive = 24, cSpawnInterval = 12;
+    private double cSpawnRange = 40;
+    private final Map<String, Location> spawnCache = new HashMap<>();
+
+    private void cacheConfig() {
+        var c = plugin.getConfig();
+        cBreakTicks = c.getInt("game.break-ticks", 18);
+        cStuck = c.getInt("game.stuck-seconds", 45);
+        cGlowAt = c.getInt("game.glow-last", 3);
+        cMaxAlive = c.getInt("game.max-alive", 24);
+        cSpawnInterval = c.getInt("game.spawn-interval", 12);
+        cSpawnRange = c.getDouble("game.spawn-range", 40);
+        spawnCache.clear();
+    }
+
+    private Location spawnLoc(World w, ZMap.Window win) {
+        return spawnCache.computeIfAbsent(win.id, k -> Loc.parse(w, win.spawn)).clone();
+    }
+
     public void tick(long now) {
         World w = game.world();
         if (w == null) return;
@@ -187,7 +208,7 @@ public final class Horde {
         for (ZMob m : new ArrayList<>(mobs.values())) ai(m, alive, now);
         tickTrails(now, alive);
         // die letzten Gegner leuchten, damit man sie findet
-        int glowAt = plugin.getConfig().getInt("game.glow-last", 3);
+        int glowAt = cGlowAt;
         boolean glow = queue.isEmpty() && mobs.size() <= glowAt && now - roundStart > 20 * 30;
         for (ZMob m : mobs.values()) if (m.glowing != glow) {
             m.glowing = glow;
@@ -198,7 +219,7 @@ public final class Horde {
 
     private void spawnTick(long now) {
         if (queue.isEmpty() || now < nextSpawn) return;
-        int maxAlive = (int) Math.round((plugin.getConfig().getInt("game.max-alive", 24) + 4 * Math.max(0, game.playerCount() - 1)) * game.scale("max-alive") * game.easy("mobs"));
+        int maxAlive = (int) Math.round((cMaxAlive + 4 * Math.max(0, game.playerCount() - 1)) * game.scale("max-alive") * game.easy("mobs"));
         int per = 1 + round / 12;
         for (int i = 0; i < per && !queue.isEmpty() && mobs.size() < maxAlive; i++) {
             MobType t = plugin.content().mob(queue.peekFirst());
@@ -212,7 +233,7 @@ public final class Horde {
             if (t.boss || t.has("stationary")) spawnInside(t, win);
             else spawnAt(t, win);
         }
-        nextSpawn = now + Math.max(4, Math.round((plugin.getConfig().getInt("game.spawn-interval", 12) - round / 5) * game.easy("spawn-interval")));
+        nextSpawn = now + Math.max(4, Math.round((cSpawnInterval - round / 5) * game.easy("spawn-interval")));
     }
 
     private ZMap.Window pickWindow() {
@@ -221,10 +242,11 @@ public final class Horde {
         for (ZMap.Window win : game.map.windows.values()) if (game.roomOpen(win.room) && win.spawn != null) open.add(win);
         if (open.isEmpty()) return null;
         List<ZMap.Window> near = new ArrayList<>();
-        double range = plugin.getConfig().getDouble("game.spawn-range", 40);
+        List<ZPlayer> alive = game.alivePlayers();
+        double range = cSpawnRange;
         for (ZMap.Window win : open) {
-            Location s = Loc.parse(w, win.spawn);
-            for (ZPlayer z : game.alivePlayers()) {
+            Location s = spawnLoc(w, win);
+            for (ZPlayer z : alive) {
                 Player p = z.player();
                 if (p.getWorld() == w && p.getLocation().distanceSquared(s) < range * range) {
                     near.add(win);
@@ -238,7 +260,7 @@ public final class Horde {
 
     private void spawnAt(MobType t, ZMap.Window win) {
         World w = game.world();
-        Location s = Loc.parse(w, win.spawn);
+        Location s = spawnLoc(w, win);
         ZMob m = spawn(t, s.clone().add(game.randomOffset(0.4)));
         if (m == null) return;
         m.window = win;
@@ -381,7 +403,7 @@ public final class Horde {
             if (stage > 0 && m.front != null) {
                 if (e.getLocation().distanceSquared(m.front) < 3.2) {
                     m.breakProgress += 5;
-                    int need = (int) (plugin.getConfig().getInt("game.break-ticks", 18) * (m.type.has("fast-break") ? 0.4 : 1.0));
+                    int need = (int) (cBreakTicks * (m.type.has("fast-break") ? 0.4 : 1.0));
                     if (m.breakProgress >= need) {
                         m.breakProgress = 0;
                         game.breakWindow(m.window);
@@ -408,13 +430,17 @@ public final class Horde {
                     }
                 }
             } else enter(m);
-            if (now - m.spawned > 20L * plugin.getConfig().getInt("game.stuck-seconds", 45) && m.inside != null) {
+            if (now - m.spawned > 20L * cStuck && m.inside != null) {
                 e.teleport(m.inside);
                 enter(m);
             }
             return;
         }
-        // drinnen: nächsten lebenden Spieler jagen
+        // drinnen: nächsten lebenden Spieler jagen – Ziel nur alle 4 Ticks neu suchen (versetzt pro Gegner)
+        if (((now + e.getEntityId()) & 3) != 0) {
+            if (((now + e.getEntityId()) & 1) == 0) abilities(m, mob, alive, now);
+            return;
+        }
         ZPlayer target = nearest(e.getLocation(), alive);
         if (target != null) {
             Player tp = target.player();

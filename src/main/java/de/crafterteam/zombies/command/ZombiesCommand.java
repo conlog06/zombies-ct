@@ -59,6 +59,35 @@ public final class ZombiesCommand implements TabExecutor {
             case "kosmetik", "cosmetics", "cosmetic" -> {
                 if (p != null) plugin.menus().openCosmetics(p);
             }
+            case "tp", "folgen", "follow" -> {
+                if (p == null) return true;
+                Game g = plugin.games().get(p);
+                if (g == null) g = plugin.games().spectating(p);
+                if (g == null) {
+                    Msg.send(p, "<bad>Du bist in keiner Partie.");
+                    return true;
+                }
+                if (a.length < 2) {
+                    g.sendTeleportButtons(p);
+                    return true;
+                }
+                boolean follow = a[0].equalsIgnoreCase("folgen") || a[0].equalsIgnoreCase("follow")
+                        || (a.length > 2 && (a[2].equalsIgnoreCase("folgen") || a[2].equalsIgnoreCase("follow")));
+                g.spectatorTeleport(p, a[1], follow);
+            }
+            case "teilen", "share", "geben" -> {
+                if (p == null) return true;
+                Game g = plugin.games().get(p);
+                if (g == null || g.state() != Game.State.RUNNING) {
+                    Msg.send(p, "<bad>Gold teilen geht nur in einer laufenden Partie.");
+                    return true;
+                }
+                if (a.length < 3) {
+                    Msg.send(p, "<mut>/teilen <spieler> <menge> <dim>– Gold an einen Mitspieler geben");
+                    return true;
+                }
+                g.shareGold(p, a[1], a[2]);
+            }
             case "maps", "karten", "auswahl" -> {
                 if (p != null) plugin.menus().openMaps(p);
             }
@@ -189,6 +218,7 @@ public final class ZombiesCommand implements TabExecutor {
                 s.sendMessage(Msg.mm(" <pri>/zombies list <dim>– <mut>alle Partien"));
                 s.sendMessage(Msg.mm(" <pri>/maps <dim>– <mut>Map wählen / zuschauen · <pri>/spectate [map]"));
                 s.sendMessage(Msg.mm(" <pri>/solo <dim>– <mut>Solo-Übung (eigene Statistik)"));
+                s.sendMessage(Msg.mm(" <pri>/folgen <spieler> <dim>– <mut>als Toter/Zuschauer zu Mitspielern · <pri>/teilen <spieler> <menge> <dim>– <mut>Gold geben"));
                 s.sendMessage(Msg.mm(" <pri>/kosmetik <dim>– <mut>Kill-Effekte & Schuss-Spuren"));
                 s.sendMessage(Msg.mm(" <dim>Kurzbefehle: /stats /leave /maps /solo /kosmetik /rang – ohne /zb"));
                 s.sendMessage(Msg.mm(" <pri>/zombies stats [spieler] <dim>– <mut>Statistiken"));
@@ -214,17 +244,17 @@ public final class ZombiesCommand implements TabExecutor {
     public List<String> onTabComplete(@NotNull CommandSender s, @NotNull Command c, @NotNull String l, String @NotNull [] a) {
         if (!c.getName().equalsIgnoreCase("zombies")) {
             String[] r = direct(c, a);
-            if (r.length == 2 && List.of("stats", "rang", "spectate").contains(r[0])) return null;
+            if (r.length == 2 && List.of("stats", "rang", "folgen", "teilen").contains(r[0])) return null;
             if (r.length == 2 && r[0].equals("join")) return plugin.games().all().stream().map(g -> g.map.id).filter(x -> x.startsWith(r[1].toLowerCase())).toList();
             return List.of();
         }
         if (a.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate", "solo", "kosmetik"));
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate", "solo", "kosmetik", "tp", "teilen"));
             if (s.hasPermission("zombies.start")) subs.add("start");
             if (s.hasPermission("zombies.admin")) subs.addAll(List.of("stop", "gold"));
             return subs.stream().filter(x -> x.startsWith(a[0].toLowerCase())).toList();
         }
-        if (a.length == 2 && (a[0].equalsIgnoreCase("gold") || a[0].equalsIgnoreCase("rang"))) return null;
+        if (a.length == 2 && (a[0].equalsIgnoreCase("gold") || a[0].equalsIgnoreCase("rang") || a[0].equalsIgnoreCase("tp") || a[0].equalsIgnoreCase("teilen"))) return null;
         if (a.length == 2 && List.of("join", "stop", "start", "spectate").contains(a[0].toLowerCase()))
             return plugin.games().all().stream().map(g -> g.map.id).filter(x -> x.startsWith(a[1].toLowerCase())).toList();
         return null;
