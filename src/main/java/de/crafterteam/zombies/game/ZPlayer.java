@@ -23,6 +23,9 @@ public final class ZPlayer {
     public boolean recorded;
     public int combo, bestCombo, headshotKills;
     public double damage;
+    /** Anti-AFK: letzte Aktivität (Tick) */
+    public long lastActive;
+    public boolean afkWarned;
     public long lastKill;
     public final WeaponSlot[] slots = new WeaponSlot[4];
     public final Set<Perk> perks = EnumSet.noneOf(Perk.class);

@@ -337,6 +337,7 @@ public final class Game {
         World w = world();
         horde.clear();
         clearDrops();
+        clearSupply();
         for (LuckyRoll r : lucky.values()) if (r.display != null) r.display.remove();
         lucky.clear();
         if (atmosphere != null) atmosphere.reset();
@@ -589,6 +590,7 @@ public final class Game {
         disconnected.remove(z.id);
         disconnectedAt.remove(z.id);
         players.put(z.id, z);
+        active(z);
         resetPlayer(p);
         Location to = map.spawn();
         for (ZPlayer o : alivePlayers()) if (o != z && o.player() != null) {
@@ -769,6 +771,7 @@ public final class Game {
         forced = false;
         state = State.RUNNING;
         startedAt = System.currentTimeMillis();
+        for (ZPlayer z : players.values()) active(z);
         resetMap();
         clearLeaderboard();
         Location spawn = map.spawn();
@@ -817,6 +820,7 @@ public final class Game {
         playSound(Sound.ENTITY_WITHER_SPAWN, 0.35f);
         atmosphere.roundStart(round);
         chooseSpecial();
+        planSupply();
         horde.startRound(round);
         nextRoundAt = 0;
     }
@@ -850,6 +854,180 @@ public final class Game {
         if (special == Special.NEBEL) world().spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, map.spawn(), 40, 8, 1, 8, 0.01);
     }
 
+    /** Speedrun-Rekord pro Map: Teamzeit bis Runde 10/20/30 geschafft. */
+    private void checkRecord() {
+        if (solo || !plugin.getConfig().getBoolean("records.enabled", true)) return;
+        if (round != 10 && round != 20 && round != 30) return;
+        long secs = (System.currentTimeMillis() - startedAt) / 1000;
+        List<String> names = new ArrayList<>();
+        for (ZPlayer z : players.values()) names.add(z.name);
+        long old = plugin.stats().recordTime(map.id, round);
+        String t = String.format("%d:%02d", secs / 60, secs % 60);
+        if (plugin.stats().tryRecord(map.id, round, secs, String.join(", ", names))) {
+            broadcast("<acc><b>🏁 NEUER MAP-REKORD!</b> <mut>Runde " + round + " in <txt>" + t
+                    + (old > 0 ? " <dim>(vorher " + String.format("%d:%02d", old / 60, old % 60) + ")" : ""));
+            playSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f);
+        } else broadcast("<mut>⏱ Runde " + round + " in <txt>" + t + " <dim>– Rekord: " + String.format("%d:%02d", old / 60, old % 60));
+    }
+
+    // ── Versorgungsabwurf ────────────────────────────────────────────
+
+    private long supplyAt, supplyLand, supplyExpires;
+    private org.bukkit.entity.ItemDisplay supplyBox;
+    private TextDisplay supplyLabel;
+    private Location supplyLoc;
+
+    /** Zu Rundenbeginn: evtl. einen Abwurf einplanen. */
+    private void planSupply() {
+        clearSupply();
+        var c = plugin.getConfig();
+        if (!c.getBoolean("supply-drops.enabled", true) || round < c.getInt("supply-drops.from-round", 3)) return;
+        if (ThreadLocalRandom.current().nextDouble() >= c.getDouble("supply-drops.chance", 0.3)) return;
+        supplyAt = Bukkit.getCurrentTick() + 20L * ThreadLocalRandom.current().nextInt(15, 41);
+    }
+
+    private void tickSupply(long now) {
+        World w = world();
+        if (w == null) return;
+        if (supplyAt > 0 && now >= supplyAt) {
+            supplyAt = 0;
+            dropSupply(w, now);
+            return;
+        }
+        if (supplyBox == null || !supplyBox.isValid()) return;
+        if (now < supplyLand) {
+            if (now % 2 == 0) w.spawnParticle(Particle.CLOUD, supplyBox.getLocation().add(0, 0.6, 0), 2, 0.15, 0.1, 0.15, 0.01);
+            return;
+        }
+        if (now == supplyLand) {
+            w.spawnParticle(Particle.EXPLOSION, supplyLoc, 2, 0.3, 0.1, 0.3);
+            w.playSound(supplyLoc, Sound.BLOCK_ANVIL_LAND, 0.8f, 0.7f);
+        }
+        if (now >= supplyExpires) {
+            w.spawnParticle(Particle.POOF, supplyLoc.clone().add(0, 0.5, 0), 15, 0.3, 0.3, 0.3, 0.02);
+            broadcast("<mut>📦 Der Versorgungsabwurf ist verschwunden.");
+            clearSupply();
+            return;
+        }
+        if (now % 10 == 0)
+            for (double y = 0.8; y < 7; y += 0.8) w.spawnParticle(Particle.END_ROD, supplyLoc.clone().add(0, y, 0), 1, 0.05, 0.05, 0.05, 0);
+        for (ZPlayer z : alivePlayers()) {
+            Player p = z.player();
+            if (p != null && p.getWorld() == w && p.getLocation().distanceSquared(supplyLoc) < 3.2) {
+                openSupply(z, p);
+                return;
+            }
+        }
+    }
+
+    private void dropSupply(World w, long now) {
+        List<Location> spots = new ArrayList<>();
+        for (ZMap.Window win : map.windows.values()) {
+            if (win.inside == null || !roomOpen(win.room)) continue;
+            Location l = Loc.parse(w, win.inside);
+            for (ZPlayer z : alivePlayers()) {
+                Player p = z.player();
+                double d = p == null || p.getWorld() != w ? 1e9 : p.getLocation().distanceSquared(l);
+                if (d > 8 * 8 && d < 35 * 35) {
+                    spots.add(l);
+                    break;
+                }
+            }
+        }
+        if (spots.isEmpty()) return;
+        supplyLoc = spots.get(ThreadLocalRandom.current().nextInt(spots.size()));
+        String roomName = "?";
+        for (ZMap.Window win : map.windows.values())
+            if (win.inside != null && Loc.parse(w, win.inside).distanceSquared(supplyLoc) < 0.01 && map.rooms.get(win.room) != null)
+                roomName = map.rooms.get(win.room).name;
+        Location sky = supplyLoc.clone().add(0, 10, 0);
+        supplyBox = w.spawn(sky, org.bukkit.entity.ItemDisplay.class, d -> {
+            d.setItemStack(new ItemStack(Material.BARREL));
+            d.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(0, 0.4f, 0), new org.joml.AxisAngle4f(),
+                    new org.joml.Vector3f(0.9f, 0.9f, 0.9f), new org.joml.AxisAngle4f()));
+            d.setTeleportDuration(40);
+            d.setPersistent(false);
+            d.setGlowing(true);
+            tagEntity(d);
+        });
+        supplyLabel = text(supplyLoc.clone().add(0, 1.6, 0), "<acc><b>📦 Versorgung</b>
+<mut>Hingehen zum Öffnen");
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (supplyBox != null && supplyBox.isValid()) supplyBox.teleport(supplyLoc);
+        }, 2L);
+        supplyLand = now + 42;
+        supplyExpires = now + 20L * plugin.getConfig().getInt("supply-drops.seconds", 40);
+        broadcast("<acc>📦 Versorgungsabwurf im Raum <txt>" + Msg.esc(roomName) + "</txt>! <mut>Holt ihn euch, bevor er verschwindet.");
+        playSound(Sound.ITEM_ELYTRA_FLYING, 0.5f);
+    }
+
+    private void openSupply(ZPlayer z, Player p) {
+        World w = world();
+        int pick = ThreadLocalRandom.current().nextInt(4);
+        String what;
+        switch (pick) {
+            case 0 -> {
+                int g = (int) Math.round((100 + round * 15) * goldMultiplier());
+                for (ZPlayer o : alivePlayers()) o.addGold(g);
+                what = "<g>+" + g + " Gold</g> für alle";
+            }
+            case 1 -> {
+                ammoSupply();
+                what = "<info>volle Munition</info> für alle";
+            }
+            case 2 -> {
+                activate(PowerUp.DOUBLEGOLD, z);
+                what = "<g>Doppeltes Gold</g>";
+            }
+            default -> {
+                activate(PowerUp.INSTAKILL, z);
+                what = "<blood>Sofort-Tod</blood>";
+            }
+        }
+        w.spawnParticle(Particle.TOTEM_OF_UNDYING, supplyLoc.clone().add(0, 1, 0), 40, 0.4, 0.6, 0.4, 0.3);
+        w.playSound(supplyLoc, Sound.BLOCK_BARREL_OPEN, 1f, 1f);
+        broadcast("<acc>📦 " + Msg.esc(p.getName()) + " hat die Versorgung geöffnet: " + what + "!");
+        clearSupply();
+    }
+
+    private void clearSupply() {
+        supplyAt = 0;
+        if (supplyBox != null) supplyBox.remove();
+        if (supplyLabel != null) supplyLabel.remove();
+        supplyBox = null;
+        supplyLabel = null;
+    }
+
+    // ── Anti-AFK ─────────────────────────────────────────────────────
+
+    public void active(ZPlayer z) {
+        z.lastActive = Bukkit.getCurrentTick();
+        z.afkWarned = false;
+    }
+
+    private void checkAfk(long now) {
+        if (!plugin.getConfig().getBoolean("afk.enabled", true) || solo) return;
+        long warn = 20L * plugin.getConfig().getInt("afk.warn-seconds", 60);
+        long kick = 20L * plugin.getConfig().getInt("afk.seconds", 90);
+        for (ZPlayer z : new ArrayList<>(players.values())) {
+            Player p = z.player();
+            if (p == null || !z.alive()) continue;
+            if (z.lastActive == 0) z.lastActive = now;
+            long idle = now - z.lastActive;
+            if (idle >= kick) {
+                broadcast("<mut>💤 " + Msg.esc(z.name) + " war zu lange AFK und schaut jetzt zu.");
+                z.lastActive = now;
+                die(z, p);
+                Msg.send(p, "<bad>Du warst AFK. <mut>Beweg dich – in der nächsten Runde bist du wieder dabei.");
+            } else if (idle >= warn && !z.afkWarned) {
+                z.afkWarned = true;
+                p.showTitle(Title.title(Msg.mm("<bad><b>AFK?"), Msg.mm("<mut>Beweg dich, sonst wirst du Zuschauer"),
+                        Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(3), Duration.ofMillis(500))));
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 0.5f);
+            }
+        }
+    }
+
     private void clearSpecial() {
         if (special == Special.NEBEL)
             for (ZPlayer z : players.values()) {
@@ -863,6 +1041,7 @@ public final class Game {
     void roundCleared() {
         if (state != State.RUNNING) return;
         clearSpecial();
+        checkRecord();
         int coins = plugin.getConfig().getInt("rewards.round-gold", 0);
         if (coins > 0) for (ZPlayer z : alivePlayers()) z.addGold(coins);
         if (round >= maxRounds() && !endless()) {
@@ -881,6 +1060,7 @@ public final class Game {
         won = win;
         horde.clear();
         clearDrops();
+        clearSupply();
         countdown = plugin.getConfig().getInt("game.end-delay", 10);
         if (wasRunning) {
             long secs = (System.currentTimeMillis() - startedAt) / 1000;
@@ -902,6 +1082,20 @@ public final class Game {
             Map<UUID, de.crafterteam.zombies.stats.Stats.Entry> before = new HashMap<>();
             for (ZPlayer z : players.values()) before.put(z.id, plugin.stats().record(z, round, win, true, solo, z == mvp));
             for (ZPlayer z : disconnected.values()) plugin.stats().record(z, round, false, false, solo, false);
+            // Zombies-Level: XP für Kills, Kopfschüsse, Wiederbelebungen, Runden und Sieg (Solo: halbe XP)
+            Map<UUID, long[]> xpInfo = new HashMap<>();
+            if (plugin.getConfig().getBoolean("levels.enabled", true)) for (ZPlayer z : players.values()) {
+                long xp = z.kills + z.headshotKills + z.revives * 10L + round * 5L + (win ? 200 : 0) + (z == mvp ? 50 : 0);
+                if (solo) xp /= 2;
+                int up = plugin.stats().addXp(z.id, z.name, xp);
+                int lvl = plugin.stats().level(z.id);
+                if (up > 0 && !solo) {
+                    int coins = 0;
+                    for (int l = lvl - up + 1; l <= lvl; l++) coins += plugin.getConfig().getInt("levels.coins-per-level", 20) * l;
+                    plugin.lobbyBridge().addCoins(z.id, z.name, coins);
+                    xpInfo.put(z.id, new long[]{xp, up, lvl, coins});
+                } else xpInfo.put(z.id, new long[]{xp, up, lvl, 0});
+            }
             for (ZPlayer z : players.values()) {
                 Player p = z.player();
                 int reward = rewards.getOrDefault(z.id, 0);
@@ -943,6 +1137,16 @@ public final class Game {
                     }
                 }
                 if (z == mvp) p.sendMessage(Msg.mm("  <acc>★ Du bist MVP dieser Partie!"));
+                long[] xi = xpInfo.get(z.id);
+                if (xi != null) {
+                    long have = de.crafterteam.zombies.stats.Stats.progress(plugin.stats().get(z.id).xp);
+                    long need = de.crafterteam.zombies.stats.Stats.need((int) xi[2]);
+                    p.sendMessage(Msg.mm("  <info>+" + xi[0] + " XP <dim>· <mut>Level <txt>" + xi[2] + " " + Msg.bar(have, need, 12, "info", "dim") + " <dim>" + have + "/" + need));
+                    if (xi[1] > 0) {
+                        p.sendMessage(Msg.mm("  <acc><b>⬆ LEVEL " + xi[2] + "!</b>" + (xi[3] > 0 ? " <acc>+" + xi[3] + " Coins" : "")));
+                        p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1f);
+                    }
+                }
                 if (reward > 0) p.sendMessage(Msg.mm("  <acc>+" + reward + " Coins"));
                 if (solo) p.sendMessage(Msg.mm("  <mut>Übungsmodus – keine Coins. Solo-Statistik: <pri>/stats"));
                 p.sendMessage(Msg.mm("<dim>──────────────────────────────"));
@@ -1004,6 +1208,7 @@ public final class Game {
         spectators.clear();
         horde.clear();
         clearDrops();
+        clearSupply();
         World w = world();
         if (w != null) {
             for (ZMap.Door d : map.doors.values()) for (ZMap.SavedBlock b : d.blocks) b.restore(w);
@@ -1054,6 +1259,8 @@ public final class Game {
                 horde.tick(now);
                 tickPlayers(now);
                 tickDrops(now);
+                tickSupply(now);
+                if (now % 20 == 0) checkAfk(now);
                 tickLucky(now);
             }
             case ENDING -> {
@@ -1216,38 +1423,6 @@ public final class Game {
         }
         Msg.send(p, "<mut>Du schaust zu, bis die nächste Runde beginnt. <dim>Shift = freie Kamera");
         sendTeleportButtons(p);
-    }
-
-    /** Gold an einen Mitspieler geben (/teilen). */
-    public void shareGold(Player p, String name, String amount) {
-        ZPlayer z = zp(p);
-        Player t = Bukkit.getPlayerExact(name);
-        ZPlayer tz = t == null ? null : zp(t);
-        if (z == null || tz == null || tz == z) {
-            Msg.send(p, "<bad>Dieser Spieler ist nicht in deiner Partie.");
-            return;
-        }
-        int n;
-        try {
-            n = Integer.parseInt(amount.replace(".", ""));
-        } catch (NumberFormatException ex) {
-            Msg.send(p, "<bad>Ungültige Menge.");
-            return;
-        }
-        int min = plugin.getConfig().getInt("game.share-min", 10);
-        if (n < min) {
-            Msg.send(p, "<bad>Mindestens " + min + " Gold.");
-            return;
-        }
-        if (z.gold < n) {
-            notEnough(p, n - z.gold);
-            return;
-        }
-        z.gold -= n;
-        tz.gold += n;
-        Msg.send(p, "<ok>Du hast <txt>" + Msg.esc(t.getName()) + " <g>" + Msg.num(n) + " Gold <ok>gegeben.");
-        Msg.send(t, "<ok>" + Msg.esc(p.getName()) + " hat dir <g>" + Msg.num(n) + " Gold <ok>gegeben!");
-        t.playSound(t.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.4f);
     }
 
     /** Klickbare Teleport-/Folgen-Knöpfe für Tote und Zuschauer. */

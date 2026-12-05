@@ -339,6 +339,16 @@ public final class GameListener implements Listener {
         if (e.getWhoClicked() instanceof Player p && game(p) != null && e.getClickedInventory() == p.getInventory()) e.setCancelled(true);
     }
 
+    /** Anti-AFK: Bewegung/Umschauen zählt als aktiv. */
+    @EventHandler(ignoreCancelled = true)
+    public void onMove(org.bukkit.event.player.PlayerMoveEvent e) {
+        if (!e.hasChangedOrientation() && !e.hasChangedPosition()) return;
+        Game g = game(e.getPlayer());
+        if (g == null || g.state() != Game.State.RUNNING) return;
+        ZPlayer z = g.zp(e.getPlayer());
+        if (z != null && Bukkit.getCurrentTick() - z.lastActive > 20) g.active(z);
+    }
+
     @EventHandler
     public void onServerJoin(org.bukkit.event.player.PlayerJoinEvent e) {
         plugin.games().changed();

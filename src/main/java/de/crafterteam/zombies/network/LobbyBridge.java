@@ -317,6 +317,16 @@ public final class LobbyBridge {
         return coins;
     }
 
+    /** Coins gutschreiben (z. B. Level-Aufstieg). */
+    public void addCoins(UUID id, String name, int amount) {
+        if (amount <= 0 || !enabled) return;
+        run(con -> {
+            if (!coinsTable) return;
+            ensurePlayer(con, id, name);
+            exec(con, "update ls_players set coins = coins + ? where uuid = ?", (long) amount, id.toString());
+        });
+    }
+
     /** Coins abziehen, nur wenn genug da sind (atomar). Ergebnis: true = bezahlt. */
     public java.util.concurrent.CompletableFuture<Boolean> spend(UUID id, long amount) {
         java.util.concurrent.CompletableFuture<Boolean> f = new java.util.concurrent.CompletableFuture<>();

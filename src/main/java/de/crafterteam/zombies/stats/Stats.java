@@ -19,6 +19,92 @@ public final class Stats {
         public long gold, damage;
         // Solo-Übung (eigene Statistik)
         public int soloGames, soloBestRound, soloKills, soloHeadshots;
+        public long xp;
+
+        public int level() {
+            return Stats.level(xp);
+        }
+    }
+
+    // ── Level (XP) ───────────────────────────────────────────────────
+
+    /** XP, die für den Schritt von Level l auf l+1 nötig sind. */
+    public static long need(int l) {
+        return 100 + 60L * (l - 1);
+    }
+
+    public static int level(long xp) {
+        int l = 1;
+        while (xp >= need(l) && l < 500) {
+            xp -= need(l);
+            l++;
+        }
+        return l;
+    }
+
+    /** XP innerhalb des aktuellen Levels. */
+    public static long progress(long xp) {
+        int l = 1;
+        while (xp >= need(l) && l < 500) {
+            xp -= need(l);
+            l++;
+        }
+        return xp;
+    }
+
+    /** XP gutschreiben. @return Anzahl neuer Level */
+    public int addXp(UUID id, String name, long amount) {
+        long before = yaml.getLong(id + ".xp");
+        yaml.set(id + ".name", name);
+        yaml.set(id + ".xp", before + amount);
+        levelCache.put(id, level(before + amount));
+        return level(before + amount) - level(before);
+    }
+
+    private final java.util.Map<UUID, Integer> levelCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Level (gecacht – für Tab/Anzeigen). */
+    public int level(UUID id) {
+        return levelCache.computeIfAbsent(id, k -> level(yaml.getLong(k + ".xp")));
+    }
+
+    // ── Map-Rekorde (Speedrun) ───────────────────────────────────────
+
+    private File recordFile;
+    private YamlConfiguration records;
+
+    private YamlConfiguration records() {
+        if (records == null) {
+            recordFile = new File(plugin.getDataFolder(), "records.yml");
+            records = YamlConfiguration.loadConfiguration(recordFile);
+        }
+        return records;
+    }
+
+    /** Bestzeit (Sekunden) bis Runde r auf einer Map, 0 = keine. */
+    public long recordTime(String map, int r) {
+        return records().getLong(map + ".r" + r + ".time");
+    }
+
+    public String recordTeam(String map, int r) {
+        return records().getString(map + ".r" + r + ".team", "?");
+    }
+
+    /** @return true = neuer Rekord */
+    public boolean tryRecord(String map, int r, long secs, String team) {
+        long old = recordTime(map, r);
+        if (old > 0 && old <= secs) return false;
+        records().set(map + ".r" + r + ".time", secs);
+        records().set(map + ".r" + r + ".team", team);
+        String data = records().saveToString();
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                java.nio.file.Files.writeString(recordFile.toPath(), data);
+            } catch (IOException ex) {
+                plugin.getLogger().warning("records.yml: " + ex.getMessage());
+            }
+        });
+        return true;
     }
 
     private final ZombiesPlugin plugin;
@@ -53,6 +139,7 @@ public final class Stats {
         e.soloBestRound = c.getInt("solo.best-round");
         e.soloKills = c.getInt("solo.kills");
         e.soloHeadshots = c.getInt("solo.headshots");
+        e.xp = c.getLong("xp");
         return e;
     }
 
@@ -60,6 +147,7 @@ public final class Stats {
     public java.util.List<Entry> top(int n) {
         java.util.List<Entry> all = new java.util.ArrayList<>();
         for (String k : yaml.getKeys(false)) {
+            if (k.length() != 36) continue;
             try {
                 all.add(get(UUID.fromString(k)));
             } catch (IllegalArgumentException ignored) {

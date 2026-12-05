@@ -75,18 +75,19 @@ public final class ZombiesCommand implements TabExecutor {
                         || (a.length > 2 && (a[2].equalsIgnoreCase("folgen") || a[2].equalsIgnoreCase("follow")));
                 g.spectatorTeleport(p, a[1], follow);
             }
-            case "teilen", "share", "geben" -> {
-                if (p == null) return true;
-                Game g = plugin.games().get(p);
-                if (g == null || g.state() != Game.State.RUNNING) {
-                    Msg.send(p, "<bad>Gold teilen geht nur in einer laufenden Partie.");
-                    return true;
+            case "rekorde", "records", "bestzeiten" -> {
+                s.sendMessage(Msg.mm("<dim>────── <acc><b>🏁 Map-Rekorde</b> <dim>(Teamzeit bis Runde) ──────"));
+                for (Game g : plugin.games().all()) {
+                    StringBuilder b = new StringBuilder(" <txt><b>" + Msg.esc(g.map.display) + "</b>");
+                    for (int r : new int[]{10, 20, 30}) {
+                        long t = plugin.stats().recordTime(g.map.id, r);
+                        b.append(" <dim>· <mut>R").append(r).append(" ");
+                        if (t <= 0) b.append("<dim>–");
+                        else b.append("<hover:show_text:'<mut>").append(Msg.esc(plugin.stats().recordTeam(g.map.id, r)).replace("'", ""))
+                                .append("'><acc>").append(String.format("%d:%02d", t / 60, t % 60)).append("</hover>");
+                    }
+                    s.sendMessage(Msg.mm(b.toString()));
                 }
-                if (a.length < 3) {
-                    Msg.send(p, "<mut>/teilen <spieler> <menge> <dim>– Gold an einen Mitspieler geben");
-                    return true;
-                }
-                g.shareGold(p, a[1], a[2]);
             }
             case "maps", "karten", "auswahl" -> {
                 if (p != null) plugin.menus().openMaps(p);
@@ -200,6 +201,11 @@ public final class ZombiesCommand implements TabExecutor {
                 }
                 Stats.Entry e = plugin.stats().get(id);
                 Msg.send(s, "<txt><b>Statistiken von " + Msg.esc(name) + "</b>");
+                {
+                    long have = de.crafterteam.zombies.stats.Stats.progress(e.xp);
+                    long need = de.crafterteam.zombies.stats.Stats.need(e.level());
+                    s.sendMessage(Msg.mm(" <info>✦ Level " + e.level() + " " + Msg.bar(have, need, 14, "info", "dim") + " <dim>" + have + "/" + need + " XP"));
+                }
                 s.sendMessage(Msg.mm(" <mut>Partien: <txt>" + e.games + " <dim>· <mut>Siege: <ok>" + e.wins + " <dim>· <mut>Beste Runde: <blood>" + e.bestRound));
                 s.sendMessage(Msg.mm(" <mut>Kills: <txt>" + Msg.num(e.kills) + " <dim>· <mut>Kopfschüsse: <txt>" + Msg.num(e.headshots)));
                 s.sendMessage(Msg.mm(" <mut>Am Boden: <txt>" + e.downs + " <dim>· <mut>Belebt: <txt>" + e.revives + " <dim>· <mut>Gestorben: <txt>" + e.deaths));
@@ -218,7 +224,8 @@ public final class ZombiesCommand implements TabExecutor {
                 s.sendMessage(Msg.mm(" <pri>/zombies list <dim>– <mut>alle Partien"));
                 s.sendMessage(Msg.mm(" <pri>/maps <dim>– <mut>Map wählen / zuschauen · <pri>/spectate [map]"));
                 s.sendMessage(Msg.mm(" <pri>/solo <dim>– <mut>Solo-Übung (eigene Statistik)"));
-                s.sendMessage(Msg.mm(" <pri>/folgen <spieler> <dim>– <mut>als Toter/Zuschauer zu Mitspielern · <pri>/teilen <spieler> <menge> <dim>– <mut>Gold geben"));
+                s.sendMessage(Msg.mm(" <pri>/folgen <spieler> <dim>– <mut>als Toter/Zuschauer zu Mitspielern));
+                s.sendMessage(Msg.mm(" <pri>/rekorde <dim>– <mut>schnellste Teams pro Map (Runde 10/20/30)"));
                 s.sendMessage(Msg.mm(" <pri>/kosmetik <dim>– <mut>Kill-Effekte & Schuss-Spuren"));
                 s.sendMessage(Msg.mm(" <dim>Kurzbefehle: /stats /leave /maps /solo /kosmetik /rang – ohne /zb"));
                 s.sendMessage(Msg.mm(" <pri>/zombies stats [spieler] <dim>– <mut>Statistiken"));
@@ -244,17 +251,17 @@ public final class ZombiesCommand implements TabExecutor {
     public List<String> onTabComplete(@NotNull CommandSender s, @NotNull Command c, @NotNull String l, String @NotNull [] a) {
         if (!c.getName().equalsIgnoreCase("zombies")) {
             String[] r = direct(c, a);
-            if (r.length == 2 && List.of("stats", "rang", "folgen", "teilen").contains(r[0])) return null;
+            if (r.length == 2 && List.of("stats", "rang", "folgen").contains(r[0])) return null;
             if (r.length == 2 && r[0].equals("join")) return plugin.games().all().stream().map(g -> g.map.id).filter(x -> x.startsWith(r[1].toLowerCase())).toList();
             return List.of();
         }
         if (a.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate", "solo", "kosmetik", "tp", "teilen"));
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate", "solo", "kosmetik", "tp", "rekorde"));
             if (s.hasPermission("zombies.start")) subs.add("start");
             if (s.hasPermission("zombies.admin")) subs.addAll(List.of("stop", "gold"));
             return subs.stream().filter(x -> x.startsWith(a[0].toLowerCase())).toList();
         }
-        if (a.length == 2 && (a[0].equalsIgnoreCase("gold") || a[0].equalsIgnoreCase("rang") || a[0].equalsIgnoreCase("tp") || a[0].equalsIgnoreCase("teilen"))) return null;
+        if (a.length == 2 && (a[0].equalsIgnoreCase("gold") || a[0].equalsIgnoreCase("rang") || a[0].equalsIgnoreCase("tp"))) return null;
         if (a.length == 2 && List.of("join", "stop", "start", "spectate").contains(a[0].toLowerCase()))
             return plugin.games().all().stream().map(g -> g.map.id).filter(x -> x.startsWith(a[1].toLowerCase())).toList();
         return null;
