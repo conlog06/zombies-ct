@@ -950,8 +950,7 @@ public final class Game {
             d.setGlowing(true);
             tagEntity(d);
         });
-        supplyLabel = text(supplyLoc.clone().add(0, 1.6, 0), "<acc><b>📦 Versorgung</b>
-<mut>Hingehen zum Öffnen");
+        supplyLabel = text(supplyLoc.clone().add(0, 1.6, 0), "<acc><b>📦 Versorgung</b>\n<mut>Hingehen zum Öffnen");
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (supplyBox != null && supplyBox.isValid()) supplyBox.teleport(supplyLoc);
         }, 2L);
