@@ -1380,6 +1380,23 @@ public final class Game {
         return plugin.getConfig().getDouble("scaling." + n + "." + key, 1.0);
     }
 
+    /**
+     * Boss- & Fähigkeiten-Anpassung an die Spielerzahl (boss-scaling.<n>.<key>):
+     * health/damage = Bosse, abilities = Fähigkeiten-Schaden, summons = beschworene Gegner, cooldown = Abklingzeit.
+     */
+    public double bossScale(String key) {
+        int n = Math.max(1, Math.min(4, alivePlayersCount()));
+        double def = switch (key) {
+            case "health" -> new double[]{0.35, 0.5, 0.75, 1.0}[n - 1];
+            case "damage" -> new double[]{0.5, 0.65, 0.85, 1.0}[n - 1];
+            case "abilities" -> new double[]{0.5, 0.6, 0.8, 1.0}[n - 1];
+            case "summons" -> new double[]{0.34, 0.5, 0.75, 1.0}[n - 1];
+            case "cooldown" -> new double[]{1.6, 1.35, 1.15, 1.0}[n - 1];
+            default -> 1.0;
+        };
+        return plugin.getConfig().getDouble("boss-scaling." + n + "." + key, def);
+    }
+
     private int alivePlayersCount() {
         return state == State.RUNNING ? players.size() : Math.max(1, players.size());
     }

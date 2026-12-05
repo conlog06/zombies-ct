@@ -191,7 +191,9 @@ public final class GameListener implements Listener {
                 e.setCancelled(true);
                 return;
             }
-            if (source != null && g.horde.get(source) != null && !(damager instanceof Projectile)) g.horde.hitPlayer(source, p);
+            Horde.ZMob sm = source == null ? null : g.horde.get(source);
+            if (sm != null && damager instanceof Projectile) e.setDamage(e.getDamage() * g.bossScale("abilities"));
+            if (sm != null && !(damager instanceof Projectile)) g.horde.hitPlayer(source, p);
             return;
         }
         // Gegner untereinander (Hexentränke, Explosionen, Feuerbälle) – kein Eigenbeschuss

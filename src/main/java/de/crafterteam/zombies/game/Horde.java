@@ -281,9 +281,9 @@ public final class Horde {
         Class<? extends Entity> cls = t.entity.getEntityClass();
         if (cls == null || !LivingEntity.class.isAssignableFrom(cls)) return null;
         boolean giant = game.special() == Game.Special.RIESEN && !t.boss;
-        double hp = t.health(round, game.difficulty().health * game.scale(t.boss ? "boss-health" : "health")) * (giant ? 2.2 : 1.0)
+        double hp = t.health(round, game.difficulty().health * (t.boss ? game.bossScale("health") : game.scale("health"))) * (giant ? 2.2 : 1.0)
                 * (t.boss ? 1.0 : game.easy("health"));
-        double dmg = t.damage * game.difficulty().damage * (t.boss ? 1.0 : game.easy("damage"));
+        double dmg = t.damage * game.difficulty().damage * (t.boss ? game.bossScale("damage") : game.easy("damage"));
         Entity spawned = at.getWorld().spawn(at, cls, false, e -> {
             if (!(e instanceof LivingEntity le)) return;
             game.tagEntity(le);
@@ -478,7 +478,7 @@ public final class Horde {
             return false;
         }
         if (now < n) return false;
-        m.next.put(key, now + (long) intervalTicks);
+        m.next.put(key, now + (long) (intervalTicks * game.bossScale("cooldown")));
         return true;
     }
 
@@ -512,7 +512,7 @@ public final class Horde {
                 }
                 case "summon" -> {
                     if (!ready(m, a.type(), a.num(0, 160), now)) break;
-                    int n = (int) a.num(2, 2);
+                    int n = Math.max(1, (int) Math.round(a.num(2, 2) * game.bossScale("summons")));
                     for (int i = 0; i < n; i++) summon(a.str(1, "streuner"), safeNear(e.getLocation(), 2) == null ? e.getLocation() : safeNear(e.getLocation(), 2));
                     w.playSound(e.getLocation(), Sound.ENTITY_EVOKER_PREPARE_SUMMON, 1f, 0.8f);
                 }
@@ -531,7 +531,8 @@ public final class Horde {
                     w.playSound(e.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1f, 1.1f);
                     hurtAround(e, e.getLocation(), 4.5, a.num(1, 5));
                     String child = a.str(2, "");
-                    if (!child.isEmpty()) for (int i = 0; i < 2; i++) summon(child, e.getLocation());
+                    int kids = Math.max(1, (int) Math.round(2 * game.bossScale("summons")));
+                    if (!child.isEmpty()) for (int i = 0; i < kids; i++) summon(child, e.getLocation());
                 }
                 case "lightning" -> {
                     if (!ready(m, a.type(), a.num(0, 140), now)) break;
@@ -539,7 +540,7 @@ public final class Horde {
                         Player p = z.player();
                         if (p.getLocation().distance(e.getLocation()) < 14) {
                             w.strikeLightningEffect(p.getLocation());
-                            p.damage(a.num(1, 5) * game.difficulty().damage, e);
+                            p.damage(a.num(1, 5) * game.difficulty().damage * game.bossScale("abilities"), e);
                         }
                     }
                 }
@@ -551,7 +552,7 @@ public final class Horde {
                         Player p = z.player();
                         if (p.getLocation().distance(e.getLocation()) < 9) {
                             p.setVelocity(p.getVelocity().add(new Vector(0, 0.9, 0)));
-                            p.damage(3 * game.difficulty().damage, e);
+                            p.damage(3 * game.difficulty().damage * game.bossScale("abilities"), e);
                         }
                     }
                 }
@@ -573,13 +574,13 @@ public final class Horde {
         Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(80, 255, 230), 1.1f);
         for (double i = 0; i < len; i += 0.4) from.getWorld().spawnParticle(Particle.DUST, a.clone().add(d.clone().multiply(i)), 1, 0, 0, 0, dust);
         from.getWorld().playSound(a, Sound.ENTITY_GUARDIAN_ATTACK, 0.8f, 1.4f);
-        to.damage(dmg * game.difficulty().damage, from);
+        to.damage(dmg * game.difficulty().damage * game.bossScale("abilities"), from);
     }
 
     private void hurtAround(LivingEntity source, Location l, double r, double dmg) {
         for (ZPlayer z : game.alivePlayers()) {
             Player p = z.player();
-            if (p.getWorld() == l.getWorld() && p.getLocation().distance(l) < r) p.damage(dmg * game.difficulty().damage, source);
+            if (p.getWorld() == l.getWorld() && p.getLocation().distance(l) < r) p.damage(dmg * game.difficulty().damage * game.bossScale("abilities"), source);
         }
     }
 
