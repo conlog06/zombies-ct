@@ -1238,13 +1238,13 @@ public final class Game {
             if (weekly && !solo) {
                 Weekly wk = Weekly.current();
                 String key = "weekly." + Weekly.weekKey() + "." + map.id;
-                long best = plugin.stats().recordTime(key, 0);
-                if (round > best) {
+                long weekBest = plugin.stats().recordTime(key, 0);
+                if (round > weekBest) {
                     List<String> names = new ArrayList<>();
                     for (ZPlayer z : players.values()) names.add(z.name);
                     plugin.stats().tryRecordMax(key, round, String.join(", ", names));
                     weeklyLine = "<acc>🏆 Neue Wochen-Bestleistung (" + wk.display + "): <txt>Runde " + round;
-                } else weeklyLine = "<mut>🏆 Wochen-Bestleistung (" + wk.display + "): <txt>Runde " + best + " <dim>von " + Msg.esc(plugin.stats().recordTeam(key, 0));
+                } else weeklyLine = "<mut>🏆 Wochen-Bestleistung (" + wk.display + "): <txt>Runde " + weekBest + " <dim>von " + Msg.esc(plugin.stats().recordTeam(key, 0));
             }
             Map<UUID, de.crafterteam.zombies.stats.Stats.Entry> before = new HashMap<>();
             for (ZPlayer z : players.values()) before.put(z.id, plugin.stats().record(z, round, win, true, solo, z == mvp));
