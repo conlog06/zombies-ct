@@ -193,6 +193,7 @@ public final class GameListener implements Listener {
             }
             Horde.ZMob sm = source == null ? null : g.horde.get(source);
             if (sm != null && damager instanceof Projectile) e.setDamage(e.getDamage() * g.bossScale("abilities"));
+            if (sm != null && g.weekly(Game.Weekly.GLASKANONE)) e.setDamage(e.getDamage() * 2);
             if (sm != null && !(damager instanceof Projectile)) g.horde.hitPlayer(source, p);
             return;
         }

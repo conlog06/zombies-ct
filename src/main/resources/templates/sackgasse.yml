@@ -728,7 +728,31 @@ shops:
     price: 1300
     block: -6,82,43
     room: hotel
-template-version: 1
+  shop34:
+    type: UPGRADE
+    arg: ''
+    price: 2500
+    block: 21,75,49
+    room: galerie
+  shop35:
+    type: TRAP
+    arg: strom
+    price: 1000
+    block: 30,69,21
+    room: gasse
+  shop36:
+    type: TRAP
+    arg: feuer
+    price: 1000
+    block: 42,75,52
+    room: innenhof
+  shop37:
+    type: TRAP
+    arg: strom
+    price: 1000
+    block: 2,75,43
+    room: wohnungen
+template-version: 2
 edits:
 - set -3,76,-2 minecraft:air
 - set -11,68,30 minecraft:air
@@ -760,3 +784,7 @@ edits:
 - set 30,75,64 minecraft:iron_block
 - set 25,75,57 minecraft:chiseled_stone_bricks
 - set -6,82,43 minecraft:iron_block
+- set 21,75,49 minecraft:smithing_table
+- set 30,69,21 minecraft:lodestone
+- set 42,75,52 minecraft:lodestone
+- set 2,75,43 minecraft:lodestone

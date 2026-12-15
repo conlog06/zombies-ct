@@ -54,6 +54,26 @@ public final class Combat {
 
     // ── Items ────────────────────────────────────────────────────────
 
+    public static String elementTag(String el) {
+        return switch (el) {
+            case "feuer" -> "<#FF7A2E>🔥";
+            case "frost" -> "<#8FE3FF>❄";
+            case "blitz" -> "<#FFE45C>⚡";
+            case "gift" -> "<#9BE05A>☠";
+            default -> "";
+        };
+    }
+
+    public static String elementLore(String el) {
+        return switch (el) {
+            case "feuer" -> "<#FF7A2E>🔥 Veredelt: Feuer <dim>– setzt Gegner in Brand";
+            case "frost" -> "<#8FE3FF>❄ Veredelt: Frost <dim>– verlangsamt Gegner stark";
+            case "blitz" -> "<#FFE45C>⚡ Veredelt: Blitz <dim>– springt auf 2 nahe Gegner über";
+            case "gift" -> "<#9BE05A>☠ Veredelt: Gift <dim>– Schaden über Zeit";
+            default -> "";
+        };
+    }
+
     public ItemStack weaponItem(WeaponSlot ws, int slot) {
         Weapon w = ws.weapon;
         List<String> lore = new ArrayList<>();
@@ -74,12 +94,15 @@ public final class Combat {
             case PUNCH -> "Schockwelle mit Rückstoß";
             default -> w.pierce() > 1 && w.pierce() < 99 ? "Kopfschuss durchschlägt " + w.pierce() + " Gegner" : "";
         };
+        if (w.id().equals("strahlenkanone")) special = "✦ WUNDERWAFFE – durchschlägt jeden Gegner in der Linie";
         if (!special.isEmpty()) lore.add("<pri>" + special);
+        if (ws.element != null) lore.add(elementLore(ws.element));
         if (w.usesAmmo()) {
             lore.add("");
             lore.add("<dim>Rechtsklick: Schießen · Linksklick: Nachladen");
         }
-        String name = (ws.level > 0 ? "<ok><b>" : "<txt><b>") + w.displayName(ws.level) + "</b>";
+        String name = (w.id().equals("strahlenkanone") ? "<gradient:#7CFF9B:#B45CFF><b>" : ws.level > 0 ? "<ok><b>" : "<txt><b>") + w.displayName(ws.level) + "</b>"
+                + (ws.element != null ? " " + elementTag(ws.element) : "");
         ItemStack it = Items.of(w.material(), name, lore.toArray(String[]::new));
         Items.model(it, w.model(ws.level));
         if (ws.level > 0) {
@@ -155,7 +178,7 @@ public final class Combat {
                 Map<LivingEntity, double[]> agg = new HashMap<>();
                 for (int i = 0; i < pellets; i++) {
                     Vector d = spread(dir, w.spread() * (aiming ? (pellets > 1 ? 0.6 : 0.25) : 1.0));
-                    for (Hit h : trace(g, p, eye, d, w.range(), w.pierce(ws.level), w.special() == Weapon.Special.FROST)) {
+                    for (Hit h : trace(g, p, eye, d, w.range(), w.pierce(ws.level), w.special() == Weapon.Special.FROST, w.id().equals("strahlenkanone"))) {
                         double[] v = agg.computeIfAbsent(h.entity, k -> new double[2]);
                         v[0] += w.damage(ws.level);
                         if (h.head) v[1] = 1;
@@ -211,7 +234,7 @@ public final class Combat {
     private record Hit(LivingEntity entity, Vector pos, boolean head) {
     }
 
-    private List<Hit> trace(Game g, Player p, Location eye, Vector dir, double range, int pierce, boolean frostTrail) {
+    private List<Hit> trace(Game g, Player p, Location eye, Vector dir, double range, int pierce, boolean frostTrail, boolean ray) {
         World w = eye.getWorld();
         double max = blockDistance(eye, dir, range);
         List<Hit> hits = new ArrayList<>();
@@ -228,7 +251,13 @@ public final class Combat {
             if (!head && pierce < 99) break;   // normale Waffen: nur Kopfschüsse durchschlagen
         }
         double len = hits.isEmpty() ? max : Math.min(max, hits.get(hits.size() - 1).pos.distance(eye.toVector()));
-        if (frostTrail || !plugin.cosmetics().trail(p, w, eye, dir, len)) {
+        if (ray) {
+            // Wunderwaffe: dicker grün-violetter Strahl
+            Particle.DustOptions a = new Particle.DustOptions(Color.fromRGB(110, 255, 150), 1.2f);
+            Particle.DustOptions b = new Particle.DustOptions(Color.fromRGB(180, 90, 255), 0.8f);
+            for (double d = 1.0; d < len; d += 0.45) w.spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)), 1, 0.03, 0.03, 0.03, d % 0.9 < 0.45 ? a : b);
+            for (Hit h : hits) w.spawnParticle(Particle.SONIC_BOOM, h.pos.toLocation(w), 1);
+        } else if (frostTrail || !plugin.cosmetics().trail(p, w, eye, dir, len)) {
             Particle.DustOptions dust = new Particle.DustOptions(frostTrail ? Color.fromRGB(170, 230, 255) : Color.fromRGB(255, 230, 150), 0.6f);
             for (double d = 1.2; d < len; d += 0.9) w.spawnParticle(Particle.DUST, eye.clone().add(dir.clone().multiply(d)), 1, 0, 0, 0, dust);
         }
@@ -276,7 +305,7 @@ public final class Combat {
     }
 
     private void zap(Game g, ZPlayer z, Player p, WeaponSlot ws, Location eye, Vector dir) {
-        List<Hit> first = trace(g, p, eye, dir, ws.weapon.range(), 1, false);
+        List<Hit> first = trace(g, p, eye, dir, ws.weapon.range(), 1, false, false);
         if (first.isEmpty()) return;
         int chain = ws.level > 0 ? 5 : 4;
         LivingEntity cur = first.get(0).entity;

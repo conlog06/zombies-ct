@@ -34,6 +34,8 @@ public record Weapon(String id, String name, Material material, Special special,
         reg(new Weapon("wasserwerfer", "Wasserwerfer", Material.DIAMOND_HOE, Special.SOAK, 5, 32, 256, 4, 30, 5, 1, 0.02, 25, 1, 1));
         reg(new Weapon("goldgraeber", "Goldgräber", Material.GOLDEN_PICKAXE, Special.GOLD, 6, 7, 70, 10, 30, 10, 1, 0, 40, 1, 5));
         reg(new Weapon("schockfaust", "Schockfaust", Material.DIAMOND_AXE, Special.PUNCH, 6, 0, 0, 10, 0, 10, 1, 0, 4, 3, 1));
+        // Wunderwaffe – nur sehr selten aus der Glückskiste: durchschlägt alles in einer Linie
+        reg(new Weapon("strahlenkanone", "Strahlenkanone", Material.NETHERITE_HOE, Special.NONE, 28, 20, 160, 6, 40, 12, 1, 0, 60, 99, 1));
     }
 
     private static void reg(Weapon w) {

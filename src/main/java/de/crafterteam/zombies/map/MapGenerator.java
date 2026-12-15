@@ -181,6 +181,8 @@ public final class MapGenerator {
             case ULTIMATE -> set(x, y, z, Material.ANVIL);
             case TEAM -> set(x, y, z, Material.BEACON);
             case LUCKY -> set(x, y, z, "minecraft:chest[facing=south]");
+            case UPGRADE -> set(x, y, z, "minecraft:smithing_table");
+            case TRAP -> set(x, y, z, "minecraft:lodestone");
         }
         s.x = x;
         s.y = y;

@@ -1,0 +1,66 @@
+{
+  "announcer.round": {
+    "sounds": [
+      {
+        "name": "zombies:announcer/round",
+        "stream": false
+      }
+    ]
+  },
+  "announcer.boss": {
+    "sounds": [
+      {
+        "name": "zombies:announcer/boss",
+        "stream": false
+      }
+    ]
+  },
+  "announcer.power": {
+    "sounds": [
+      {
+        "name": "zombies:announcer/power",
+        "stream": false
+      }
+    ]
+  },
+  "announcer.lucky": {
+    "sounds": [
+      {
+        "name": "zombies:announcer/lucky",
+        "stream": false
+      }
+    ]
+  },
+  "announcer.last": {
+    "sounds": [
+      {
+        "name": "zombies:announcer/last",
+        "stream": false
+      }
+    ]
+  },
+  "announcer.special": {
+    "sounds": [
+      {
+        "name": "zombies:announcer/special",
+        "stream": false
+      }
+    ]
+  },
+  "announcer.win": {
+    "sounds": [
+      {
+        "name": "zombies:announcer/win",
+        "stream": false
+      }
+    ]
+  },
+  "announcer.lose": {
+    "sounds": [
+      {
+        "name": "zombies:announcer/lose",
+        "stream": false
+      }
+    ]
+  }
+}

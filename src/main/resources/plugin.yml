@@ -37,6 +37,17 @@ commands:
   folgen:
     description: Als Toter/Zuschauer zu Mitspielern teleportieren
     aliases: [follow, zbtp]
+  erfolge:
+    description: Zombies-Erfolge
+    aliases: [achievements]
+  aufgaben:
+    description: Tagesaufgaben
+    aliases: [daily, quests]
+  prestige:
+    description: Prestige (ab Level 50)
+  woche:
+    description: Wöchentliche Herausforderung
+    aliases: [weekly, challenge]
   rekorde:
     description: Map-Rekorde (schnellste Teams)
     aliases: [bestzeiten]

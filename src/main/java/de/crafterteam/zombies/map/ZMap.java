@@ -133,7 +133,7 @@ public final class ZMap {
     }
 
     public enum ShopType {
-        WEAPON, ARMOR, PERK, POWER, ULTIMATE, TEAM, LUCKY
+        WEAPON, ARMOR, PERK, POWER, ULTIMATE, TEAM, LUCKY, UPGRADE, TRAP
     }
 
     public static final class Shop {

@@ -7,6 +7,8 @@ public final class WeaponSlot {
 
     public final Weapon weapon;
     public int level, clip, ammo;
+    /** Veredelung (Veredler-Maschine): feuer, frost, blitz, gift – null = keine. */
+    public String element;
     public long nextShot, reloadEnd, reloadStart;
 
     public WeaponSlot(Weapon weapon, int level) {

@@ -10,11 +10,11 @@
 #   fire-touch, wither-touch, poison-touch, knockback-touch:<stärke>, charged-explode,
 #   explode-on-death:<radius>:<schaden>, split:<anzahl>:<gegner>, spawn-on-death:<gegner>,
 #   arrow-summon:<gegner>:<chance>, laser:<ticks>:<schaden>, laser-all:<ticks>:<schaden>,
-#   teleport:<ticks>, summon:<ticks>:<gegner>:<anzahl>, fireball:<ticks>, fire-trail,
+#   teleport:<ticks>, summon:<ticks>:<gegner>:<anzahl>, fireball:<ticks>, fire-trail, frost-nova:<ticks>:<radius>:<schaden>,
 #   pulse-explode:<ticks>:<schaden>:<gegner>, lightning:<ticks>:<schaden>, earthquake:<ticks>
 
 # Version der Standard-Datei: ist die Datei auf dem Server älter, wird sie ersetzt (alte als mobs-alt-<n>.yml gesichert)
-version: 2
+version: 3
 
 mobs:
   # ── Totenstadt ────────────────────────────────────────────────
@@ -296,6 +296,78 @@ mobs:
     scale: 1.15
     abilities: ['teleport:120', 'summon:180:schattenjuenger:2', 'lightning:200:6']
 
+  # ── Eiszeit ──
+  eiszombie:
+    name: Eisleiche
+    entity: ZOMBIE
+    texture: eiszombie
+    health: 20
+    health-per-round: 1.5
+    damage: 3
+    speed: 0.23
+  schneehund:
+    name: Schneehund
+    entity: WOLF
+    health: 12
+    health-per-round: 1
+    damage: 3
+    speed: 0.38
+    abilities: [fast-break]
+  frostschuetze:
+    name: Frostschütze
+    entity: STRAY
+    health: 18
+    health-per-round: 1.2
+    damage: 3
+    speed: 0.25
+    weapon: BOW
+  eisbaer:
+    name: Eisbär
+    entity: POLAR_BEAR
+    health: 45
+    health-per-round: 2.5
+    damage: 6
+    speed: 0.3
+    abilities: [kb-immune]
+  frostbrecher:
+    name: Frostbrecher
+    entity: ZOMBIE
+    texture: frostbrecher
+    health: 60
+    health-per-round: 3
+    damage: 6
+    speed: 0.2
+    scale: 1.35
+    abilities: [kb-immune, 'frost-nova:140:5:3']
+  frostbestie:
+    name: Frostbestie
+    entity: RAVAGER
+    boss: true
+    health: 600
+    damage: 7
+    speed: 0.22
+    abilities: ['frost-nova:100:8:4', 'earthquake:180']
+  gletscherriese:
+    name: Gletscherriese
+    entity: ZOMBIE
+    texture: frostbrecher
+    boss: true
+    health: 1100
+    damage: 9
+    speed: 0.22
+    scale: 2.2
+    abilities: ['frost-nova:80:9:5', 'summon:300:eiszombie:4', 'earthquake:220']
+  eiskoenig:
+    name: Der Eiskönig
+    entity: WITHER_SKELETON
+    texture: eiskoenig
+    boss: true
+    health: 1800
+    damage: 10
+    speed: 0.26
+    scale: 1.5
+    weapon: DIAMOND_SWORD
+    abilities: ['frost-nova:70:10:6', 'summon:240:frostbrecher:2', 'teleport:200', 'laser:120:6']
 themes:
   totenstadt:
     name: Totenstadt
@@ -367,3 +439,38 @@ themes:
       28: 'moderleiche:34,grunzer:20'
       29: 'moderleiche:31,phantomleiche:12,gewitterzischer:8,schattenjuenger:12'
       30: 'moderleiche:34,phantomleiche:18,schattenjuenger:18,der_namenlose:1'
+  eiszeit:
+    name: Eiszeit
+    description: Ewiger Winter – die Toten sind erfroren, aber nicht still!
+    max-rounds: 30
+    rounds:
+      1: 'eiszombie:8'
+      2: 'eiszombie:10'
+      3: 'eiszombie:8,schneehund:4'
+      4: 'eiszombie:10,frostschuetze:3'
+      5: 'eiszombie:10,schneehund:6'
+      6: 'eiszombie:10,eisbaer:3'
+      7: 'eiszombie:10,frostschuetze:4,schneehund:4'
+      8: 'eiszombie:12,frostbrecher:2'
+      9: 'schneehund:16'
+      10: 'eiszombie:14,frostschuetze:4,frostbestie:1'
+      11: 'eiszombie:16,eisbaer:5'
+      12: 'eiszombie:16,frostbrecher:4,schneehund:6'
+      13: 'eiszombie:18,frostschuetze:8'
+      14: 'eiszombie:18,eisbaer:6,frostbrecher:4'
+      15: 'eiszombie:20,schneehund:12,frostschuetze:6'
+      16: 'eiszombie:20,frostbrecher:6,eisbaer:6'
+      17: 'eiszombie:22,frostschuetze:10,schneehund:8'
+      18: 'eiszombie:22,frostbrecher:8,eisbaer:6'
+      19: 'schneehund:40'
+      20: 'eiszombie:26,frostbrecher:8,frostschuetze:8,gletscherriese:1'
+      21: 'eiszombie:32,frostschuetze:14,schneehund:10'
+      22: 'eiszombie:36,eisbaer:14,frostbrecher:8'
+      23: 'eiszombie:34,frostbrecher:14,frostschuetze:10'
+      24: 'eiszombie:38,eisbaer:12,schneehund:16'
+      25: 'eiszombie:36,frostbrecher:16,frostschuetze:14'
+      26: 'schneehund:78'
+      27: 'eiszombie:40,frostbrecher:16,eisbaer:14'
+      28: 'eiszombie:44,frostschuetze:16,frostbrecher:14,eisbaer:12'
+      29: 'eiszombie:50,frostbrecher:20,schneehund:22'
+      30: 'eiszombie:50,frostbrecher:22,frostschuetze:20,eiskoenig:1'

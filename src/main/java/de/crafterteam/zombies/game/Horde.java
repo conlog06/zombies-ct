@@ -135,7 +135,7 @@ public final class Horde {
         List<String> bosses = new ArrayList<>();
         // weniger Gegner bei 1–2 Spielern (config scaling), ab 3 normal
         double countMult = (game.scale("mobs") + plugin.getConfig().getDouble("game.extra-mobs-per-player", 0.0) * Math.max(0, game.playerCount() - 3))
-                * game.easy("mobs");
+                * game.easy("mobs") * (game.weekly(Game.Weekly.HORDE) ? 2.0 : 1.0);
         for (Theme.Entry e : game.theme.wave(round, plugin.content().mobs())) {
             MobType t = plugin.content().mob(e.mob());
             if (t == null) {
@@ -210,6 +210,7 @@ public final class Horde {
         // die letzten Gegner leuchten, damit man sie findet
         int glowAt = cGlowAt;
         boolean glow = queue.isEmpty() && mobs.size() <= glowAt && now - roundStart > 20 * 30;
+        if (glow && !mobs.isEmpty()) game.lastMobs();
         for (ZMob m : mobs.values()) if (m.glowing != glow) {
             m.glowing = glow;
             m.entity.setGlowing(glow);
@@ -282,8 +283,8 @@ public final class Horde {
         if (m == null) return;
         m.entered = true;
         if (t.boss) {
-            w.strikeLightningEffect(in);
             w.playSound(in, Sound.ENTITY_ENDER_DRAGON_GROWL, 2f, 0.7f);
+            game.bossIntro(m);
         }
     }
 
@@ -316,7 +317,8 @@ public final class Horde {
             attr(le, Attribute.MAX_HEALTH, hp);
             le.setHealth(hp);
             attr(le, Attribute.ATTACK_DAMAGE, dmg);
-            attr(le, Attribute.MOVEMENT_SPEED, t.has("stationary") ? 0 : t.speed * (game.special() == Game.Special.HETZJAGD && !t.boss ? 1.3 : 1.0));
+            attr(le, Attribute.MOVEMENT_SPEED, t.has("stationary") ? 0 : t.speed * (game.special() == Game.Special.HETZJAGD && !t.boss ? 1.3 : 1.0)
+                    * (game.weekly(Game.Weekly.HETZE) ? 1.35 : 1.0));
             if (t.has("stationary")) attr(le, Attribute.FLYING_SPEED, 0);
             attr(le, Attribute.FOLLOW_RANGE, 64);
             if (t.has("kb-immune") || t.boss) attr(le, Attribute.KNOCKBACK_RESISTANCE, 1);
@@ -582,6 +584,23 @@ public final class Horde {
                         }
                     }
                 }
+                case "frost-nova" -> {
+                    if (!ready(m, a.type(), a.num(0, 120), now)) break;
+                    double r = a.num(1, 6), d = a.num(2, 4);
+                    Location c = e.getLocation();
+                    w.playSound(c, Sound.BLOCK_GLASS_BREAK, 1.5f, 0.6f);
+                    w.playSound(c, Sound.ENTITY_PLAYER_HURT_FREEZE, 1.2f, 0.8f);
+                    for (double ang = 0; ang < Math.PI * 2; ang += Math.PI / 16)
+                        w.spawnParticle(Particle.SNOWFLAKE, c.clone().add(Math.cos(ang) * r, 0.3, Math.sin(ang) * r), 2, 0.1, 0.2, 0.1, 0.01);
+                    w.spawnParticle(Particle.ITEM_SNOWBALL, c.clone().add(0, 1, 0), 40, r / 2, 0.5, r / 2, 0.1);
+                    for (ZPlayer z : alive) {
+                        Player p = z.player();
+                        if (p == null || p.getWorld() != w || p.getLocation().distance(c) > r) continue;
+                        p.damage(d * game.difficulty().damage * game.bossScale("abilities"), e);
+                        p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, 60, 2, false, true));
+                        p.setFreezeTicks(Math.min(p.getMaxFreezeTicks(), p.getFreezeTicks() + 120));
+                    }
+                }
                 case "fire-trail" -> {
                     if (e.getVelocity().lengthSquared() > 0.001 || ThreadLocalRandom.current().nextBoolean())
                         trails.add(new Trail(e.getLocation(), now + 60));
@@ -641,6 +660,54 @@ public final class Horde {
     /**
      * Schaden durch einen Spieler. @return verdientes Gold (0 = kein Treffer)
      */
+    private boolean chaining;
+
+    /** Veredelungs-Effekte (Veredler-Maschine). */
+    private void element(Player p, LivingEntity e, String el, double dmg) {
+        var w = e.getWorld();
+        switch (el) {
+            case "feuer" -> {
+                if (!e.isDead()) e.setFireTicks(Math.max(e.getFireTicks(), 80));
+                w.spawnParticle(Particle.FLAME, e.getLocation().add(0, 1, 0), 6, 0.2, 0.4, 0.2, 0.02);
+            }
+            case "frost" -> {
+                if (!e.isDead()) e.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOWNESS, 60, 2, false, false));
+                w.spawnParticle(Particle.SNOWFLAKE, e.getLocation().add(0, 1, 0), 8, 0.3, 0.5, 0.3, 0.02);
+            }
+            case "gift" -> {
+                if (!e.isDead()) e.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.POISON, 80, 1, false, false));
+                w.spawnParticle(Particle.ITEM_SLIME, e.getLocation().add(0, 1, 0), 6, 0.3, 0.4, 0.3, 0.02);
+            }
+            case "blitz" -> {
+                if (chaining) return;
+                chaining = true;
+                try {
+                    int n = 0;
+                    for (var en : e.getNearbyEntities(4, 3, 4)) {
+                        if (n >= 2 || !(en instanceof LivingEntity le) || get(le) == null || le.isDead()) continue;
+                        Location a = e.getLocation().add(0, 1, 0), b = le.getLocation().add(0, 1, 0);
+                        var d = b.toVector().subtract(a.toVector());
+                        double len = d.length();
+                        d.normalize();
+                        for (double t = 0; t < len; t += 0.4) w.spawnParticle(Particle.ELECTRIC_SPARK, a.clone().add(d.clone().multiply(t)), 1, 0, 0, 0, 0);
+                        le.setNoDamageTicks(0);
+                        plugin.combat().gunDamage(true);
+                        try {
+                            le.damage(dmg * 0.4, p);
+                        } finally {
+                            plugin.combat().gunDamage(false);
+                        }
+                        n++;
+                    }
+                } finally {
+                    chaining = false;
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
     public int hit(ZPlayer z, Player p, LivingEntity e, double dmg, boolean headshot, WeaponSlot ws, int goldBase) {
         ZMob m = get(e);
         if (m == null || e.isDead()) return 0;
@@ -664,6 +731,7 @@ public final class Horde {
             return 0;
         }
         e.setNoDamageTicks(0);
+        if (game.weekly(Game.Weekly.GLASKANONE)) dmg *= 2;
         z.damage += Math.min(dmg, e.getHealth());
         plugin.combat().gunDamage(true);
         try {
@@ -672,6 +740,7 @@ public final class Horde {
             plugin.combat().gunDamage(false);
         }
         e.setNoDamageTicks(0);
+        if (ws != null && ws.element != null) element(p, e, ws.element, dmg);
         if (!e.isDead()) updateName(m);
         if (dmg >= 2.5 || e.isDead()) plugin.combat().popup(p, e.getEyeLocation(), Math.min(dmg, 9999), headshot, e.isDead());
         if (!m.entered && e.isDead()) m.entered = true;

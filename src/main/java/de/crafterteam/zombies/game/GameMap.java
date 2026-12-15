@@ -204,6 +204,8 @@ public final class GameMap extends MapRenderer {
                     if (s.type == ZMap.ShopType.LUCKY && luckyNow != null && luckyNow != s) continue;
                     Color col = switch (s.type) {
                         case LUCKY -> new Color(236, 72, 153);
+                        case UPGRADE -> new Color(120, 255, 170);
+                        case TRAP -> new Color(255, 90, 40);
                         case WEAPON -> new Color(96, 165, 250);
                         case PERK -> new Color(192, 132, 252);
                         case ARMOR -> new Color(147, 197, 253);

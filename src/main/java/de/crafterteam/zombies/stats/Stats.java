@@ -90,6 +90,20 @@ public final class Stats {
         return records().getString(map + ".r" + r + ".team", "?");
     }
 
+    /** Höchstwert-Rekord (z. B. Wochen-Challenge: beste Runde) – gespeichert im Feld time. */
+    public void tryRecordMax(String key, long value, String team) {
+        records().set(key + ".r0.time", value);
+        records().set(key + ".r0.team", team);
+        String data = records().saveToString();
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                java.nio.file.Files.writeString(recordFile.toPath(), data);
+            } catch (IOException ex) {
+                plugin.getLogger().warning("records.yml: " + ex.getMessage());
+            }
+        });
+    }
+
     /** @return true = neuer Rekord */
     public boolean tryRecord(String map, int r, long secs, String team) {
         long old = recordTime(map, r);
@@ -115,6 +129,26 @@ public final class Stats {
         this.plugin = plugin;
         this.file = new File(plugin.getDataFolder(), "stats.yml");
         yaml = YamlConfiguration.loadConfiguration(file);
+    }
+
+    /** Rohdaten (für Erfolge/Aufgaben/Prestige). */
+    public YamlConfiguration data() {
+        return yaml;
+    }
+
+    public int prestige(UUID id) {
+        return prestigeCache.computeIfAbsent(id, k -> yaml.getInt(k + ".prestige"));
+    }
+
+    private final java.util.Map<UUID, Integer> prestigeCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Prestige: Level auf 1, Prestige +1. */
+    public void doPrestige(UUID id) {
+        yaml.set(id + ".prestige", yaml.getInt(id + ".prestige") + 1);
+        yaml.set(id + ".xp", 0);
+        prestigeCache.remove(id);
+        levelCache.remove(id);
+        saveAsync();
     }
 
     public Entry get(UUID id) {

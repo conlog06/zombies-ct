@@ -102,7 +102,8 @@ public final class Game {
     private final ZombiesPlugin plugin;
     public final int id;
     public final ZMap map;
-    public final Theme theme;
+    public Theme theme;
+    private final Theme mapTheme;
     private State state = State.WAITING;
     private Difficulty difficulty = Difficulty.NORMAL;
     private final Map<UUID, ZPlayer> players = new LinkedHashMap<>();
@@ -185,6 +186,7 @@ public final class Game {
         this.id = id;
         this.map = map;
         this.theme = theme;
+        this.mapTheme = theme;
         this.horde = new Horde(plugin, this);
         this.atmosphere = new Atmosphere(plugin, this);
         board = Bukkit.getScoreboardManager().getNewScoreboard();
@@ -224,7 +226,123 @@ public final class Game {
     }
 
     public boolean endless() {
-        return plugin.getConfig().getBoolean("game.endless", false);
+        return plugin.getConfig().getBoolean("game.endless", false) || survivedAll;
+    }
+
+    // ── Wöchentliche Herausforderung ─────────────────────────────────
+
+    public enum Weekly {
+        HORDE("Doppelte Horde", "Doppelt so viele Gegner – dafür 25 % mehr Gold"),
+        GLASKANONE("Glaskanone", "Deine Waffen machen doppelten Schaden – du nimmst aber auch doppelten"),
+        HETZE("Hetzjagd", "Alle Gegner sind 35 % schneller"),
+        PISTOLEN("Nur Pistole", "Keine Waffen-Shops & Glückskiste – nur Pistole, Messer & Maschinen"),
+        FINSTERNIS("Finsternis", "Die ganze Partie über herrscht Dunkelheit"),
+        SPARFUCHS("Sparfuchs", "Nur 60 % Gold – teilt es euch gut ein");
+        public final String display, desc;
+
+        Weekly(String d, String desc) {
+            display = d;
+            this.desc = desc;
+        }
+
+        /** Herausforderung dieser Woche. */
+        public static Weekly current() {
+            int week = java.time.LocalDate.now(java.time.ZoneId.of("Europe/Berlin")).get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+            return values()[week % values().length];
+        }
+
+        public static String weekKey() {
+            var d = java.time.LocalDate.now(java.time.ZoneId.of("Europe/Berlin"));
+            return d.get(java.time.temporal.IsoFields.WEEK_BASED_YEAR) + "-W" + d.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+        }
+    }
+
+    private boolean weekly;
+
+    public boolean weekly() {
+        return weekly;
+    }
+
+    public boolean weekly(Weekly w) {
+        return weekly && Weekly.current() == w;
+    }
+
+    public void setWeekly(boolean on) {
+        if (!plugin.getConfig().getBoolean("weekly.enabled", true)) return;
+        weekly = on;
+        Weekly w = Weekly.current();
+        broadcast(on ? "<acc>🏆 Wochen-Challenge aktiv: <txt><b>" + w.display + "</b> <dim>– " + w.desc + " <acc>(+50 % Coins)"
+                : "<mut>Wochen-Challenge ausgeschaltet.");
+    }
+
+    public void setTheme(Theme t) {
+        if (t == null || state == State.RUNNING || state == State.ENDING) return;
+        theme = t;
+        broadcast("<mut>Thema: <txt>" + Msg.esc(t.name));
+    }
+
+    /** Boss-Auftritt: Titel, Blitz, kurze Pause des Bosses. */
+    void bossIntro(Horde.ZMob m) {
+        World w = world();
+        LivingEntity e = m.entity;
+        w.strikeLightningEffect(e.getLocation());
+        if (e instanceof org.bukkit.entity.Mob mob) {
+            mob.setAI(false);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (e.isValid()) mob.setAI(true);
+            }, 50L);
+        }
+        e.setGlowing(true);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (e.isValid() && !horde.isGlowingLast(e)) e.setGlowing(false);
+        }, 100L);
+        for (ZPlayer z : players.values()) {
+            Player p = z.player();
+            if (p == null) continue;
+            p.showTitle(Title.title(Msg.mm("<blood><b>⚠ " + Msg.esc(m.type.name) + " ⚠"), Msg.mm("<mut>Ein Boss ist erschienen!"),
+                    Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(2500), Duration.ofMillis(600))));
+            p.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 50, 0, false, false));
+        }
+        announce("boss");
+        w.spawnParticle(Particle.SOUL_FIRE_FLAME, e.getLocation().add(0, 1, 0), 80, 1.2, 1, 1.2, 0.05);
+    }
+
+    // ── Ansager ──────────────────────────────────────────────────────
+
+    private static final Map<String, String[]> ANNOUNCER = Map.of(
+            "round", new String[]{"Sie kommen wieder …", "Haltet die Fenster!", "Die nächste Welle rollt an.", "Nachladen – jetzt!", "Lasst niemanden zurück!"},
+            "boss", new String[]{"Etwas Großes nähert sich …", "Das ist kein normaler Gegner!", "Konzentriert euer Feuer!"},
+            "power", new String[]{"Strom ist an – jetzt wird aufgerüstet!", "Die Maschinen erwachen."},
+            "lucky", new String[]{"Die Glückskiste ist weitergezogen.", "Wo steckt die Kiste jetzt?"},
+            "last", new String[]{"Nur noch wenige!", "Fast geschafft – macht sie fertig!"},
+            "special", new String[]{"Heute läuft etwas anders …", "Seid auf alles gefasst!"},
+            "win", new String[]{"Unglaublich – ihr habt überlebt!"},
+            "lose", new String[]{"Die Horde hat gewonnen …", "Das war's. Diesmal."});
+
+    /** Ansager-Spruch + Sound (eigene Sounds aus dem Ressourcenpaket: zombies:announcer.&lt;ereignis&gt;). */
+    public void announce(String event) {
+        if (!plugin.getConfig().getBoolean("announcer.enabled", true)) return;
+        String[] lines = ANNOUNCER.get(event);
+        if (lines == null) return;
+        String line = lines[ThreadLocalRandom.current().nextInt(lines.length)];
+        String sound = plugin.getConfig().getString("announcer.sounds." + event, "zombies:announcer." + event);
+        for (ZPlayer z : players.values()) {
+            Player p = z.player();
+            if (p == null) continue;
+            if (plugin.getConfig().getBoolean("announcer.chat", true)) Msg.send(p, "<dark_red>📢 <i><gray>" + line);
+            if (sound != null && !sound.isBlank()) p.playSound(p.getLocation(), sound, org.bukkit.SoundCategory.VOICE, 1f, 1f);
+        }
+    }
+
+    /** Alle Runden geschafft → Endlos-Modus läuft (zählt als Sieg). */
+    private boolean survivedAll;
+    private boolean lastAnnounced;
+
+    /** Von der Horde: nur noch wenige Gegner übrig. */
+    void lastMobs() {
+        if (lastAnnounced) return;
+        lastAnnounced = true;
+        announce("last");
     }
 
     public Collection<ZPlayer> players() {
@@ -276,6 +394,8 @@ public final class Game {
 
     public double goldMultiplier() {
         double m = Bukkit.getCurrentTick() < doubleGoldUntil ? 2.0 : 1.0;
+        if (weekly(Weekly.HORDE)) m *= 1.25;
+        if (weekly(Weekly.SPARFUCHS)) m *= 0.6;
         return special == Special.GOLDRAUSCH ? m * 2 : m;
     }
 
@@ -338,6 +458,8 @@ public final class Game {
         horde.clear();
         clearDrops();
         clearSupply();
+        traps.clear();
+        trapOwner.clear();
         for (LuckyRoll r : lucky.values()) if (r.display != null) r.display.remove();
         lucky.clear();
         if (atmosphere != null) atmosphere.reset();
@@ -503,6 +625,8 @@ public final class Game {
             case ULTIMATE -> new String[]{"<ok><b>Ultimate-Maschine</b>", price + " <dim>· verbessert deine Waffe"};
             case TEAM -> new String[]{"<info><b>Team-Maschine</b>", "<mut>Rechtsklick für Hilfe im Team"};
             case LUCKY -> new String[]{"<light_purple><b>Glückskiste</b>", price + " <dim>· zufällige Waffe"};
+            case UPGRADE -> new String[]{"<gradient:#7CFF9B:#4FD1FF><b>Veredler</b></gradient>", price + " <dim>· Element für deine Waffe · braucht Strom"};
+            case TRAP -> new String[]{"<#FF5A28><b>" + ("feuer".equals(s.arg) ? "🔥 Feuerfalle" : "⚡ Elektrofalle") + "</b>", price + " <dim>· " + plugin.getConfig().getInt("traps.seconds", 20) + " s aktiv"};
         };
     }
 
@@ -524,6 +648,8 @@ public final class Game {
             case ULTIMATE -> Items.model(new ItemStack(Material.ANVIL), "ultimate");
             case TEAM -> Items.model(new ItemStack(Material.BEACON), "teammachine");
             case LUCKY -> null;
+            case UPGRADE -> new ItemStack(Material.SMITHING_TABLE);
+            case TRAP -> new ItemStack("feuer".equals(s.arg) ? Material.BLAZE_POWDER : Material.LIGHTNING_ROD);
         };
     }
 
@@ -821,6 +947,13 @@ public final class Game {
         atmosphere.roundStart(round);
         chooseSpecial();
         planSupply();
+        lastAnnounced = false;
+        if (special == Special.NONE && (round == 1 || ThreadLocalRandom.current().nextInt(3) == 0)) announce("round");
+        if (weekly(Weekly.FINSTERNIS))
+            for (ZPlayer z : players.values()) {
+                Player p = z.player();
+                if (p != null && z.alive()) p.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 20 * 900, 0, false, false));
+            }
         horde.startRound(round);
         nextRoundAt = 0;
     }
@@ -850,6 +983,7 @@ public final class Game {
             if (special == Special.NEBEL) p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.DARKNESS, 20 * 600, 0, false, false));
         }
         broadcast("<acc>✦ Sonderrunde: " + special.title + " <dim>– " + special.sub);
+        announce("special");
         playSound(Sound.EVENT_RAID_HORN, 0.6f);
         if (special == Special.NEBEL) world().spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, map.spawn(), 40, 8, 1, 8, 0.01);
     }
@@ -1044,7 +1178,19 @@ public final class Game {
         int coins = plugin.getConfig().getInt("rewards.round-gold", 0);
         if (coins > 0) for (ZPlayer z : alivePlayers()) z.addGold(coins);
         if (round >= maxRounds() && !endless()) {
-            end(true);
+            if (!plugin.getConfig().getBoolean("endless-after-win.enabled", true) || solo && !plugin.getConfig().getBoolean("endless-after-win.solo", true)) {
+                end(true);
+                return;
+            }
+            survivedAll = true;
+            for (ZPlayer z : players.values()) {
+                Player p = z.player();
+                if (p != null) p.showTitle(Title.title(Msg.mm("<ok><b>GEWONNEN!"), Msg.mm("<acc>∞ Endlos-Modus – wie weit schafft ihr es?"),
+                        Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(4), Duration.ofMillis(800))));
+            }
+            broadcast("<ok><b>Ihr habt alle " + round + " Runden überlebt!</b> <acc>∞ Endlos-Modus: <mut>Es geht weiter – der Sieg ist euch sicher.");
+            playSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f);
+            nextRoundAt = Bukkit.getCurrentTick() + 20L * plugin.getConfig().getInt("game.round-break", 10) * 2;
             return;
         }
         broadcast("<ok>Runde " + round + " geschafft!" + (round + 1 == maxRounds() && !endless() ? " <acc>Nur noch eine Runde!" : ""));
@@ -1052,8 +1198,9 @@ public final class Game {
         nextRoundAt = Bukkit.getCurrentTick() + 20L * plugin.getConfig().getInt("game.round-break", 10);
     }
 
-    public void end(boolean win) {
+    public void end(boolean winIn) {
         if (state == State.ENDING) return;
+        boolean win = winIn || survivedAll;
         boolean wasRunning = state == State.RUNNING;
         state = State.ENDING;
         won = win;
@@ -1077,7 +1224,28 @@ public final class Game {
             }
             if (players.size() < 2) mvp = null;
             Map<UUID, Integer> rewards = new HashMap<>();
-            if (!solo) for (ZPlayer z : players.values()) rewards.put(z.id, plugin.lobbyBridge().reward(z, round, win));
+            if (!solo) for (ZPlayer z : players.values()) {
+                int c = plugin.lobbyBridge().reward(z, round, win);
+                if (weekly && c > 0) {
+                    int bonus = c / 2;
+                    plugin.lobbyBridge().addCoins(z.id, z.name, bonus);
+                    c += bonus;
+                }
+                rewards.put(z.id, c);
+            }
+            // Wochen-Bestenliste
+            String weeklyLine = null;
+            if (weekly && !solo) {
+                Weekly wk = Weekly.current();
+                String key = "weekly." + Weekly.weekKey() + "." + map.id;
+                long best = plugin.stats().recordTime(key, 0);
+                if (round > best) {
+                    List<String> names = new ArrayList<>();
+                    for (ZPlayer z : players.values()) names.add(z.name);
+                    plugin.stats().tryRecordMax(key, round, String.join(", ", names));
+                    weeklyLine = "<acc>🏆 Neue Wochen-Bestleistung (" + wk.display + "): <txt>Runde " + round;
+                } else weeklyLine = "<mut>🏆 Wochen-Bestleistung (" + wk.display + "): <txt>Runde " + best + " <dim>von " + Msg.esc(plugin.stats().recordTeam(key, 0));
+            }
             Map<UUID, de.crafterteam.zombies.stats.Stats.Entry> before = new HashMap<>();
             for (ZPlayer z : players.values()) before.put(z.id, plugin.stats().record(z, round, win, true, solo, z == mvp));
             for (ZPlayer z : disconnected.values()) plugin.stats().record(z, round, false, false, solo, false);
@@ -1095,6 +1263,10 @@ public final class Game {
                     xpInfo.put(z.id, new long[]{xp, up, lvl, coins});
                 } else xpInfo.put(z.id, new long[]{xp, up, lvl, 0});
             }
+            Map<UUID, List<String>> progressLines = new HashMap<>();
+            for (ZPlayer z : players.values())
+                progressLines.put(z.id, plugin.progress().afterGame(new de.crafterteam.zombies.progress.Progress.GameResult(z, round, win, z == mvp, solo, map.id)));
+            announce(win ? "win" : "lose");
             for (ZPlayer z : players.values()) {
                 Player p = z.player();
                 int reward = rewards.getOrDefault(z.id, 0);
@@ -1103,7 +1275,7 @@ public final class Game {
                         Msg.mm("<mut>Runde <txt>" + round + " <dim>·</dim> <mut>" + time + (z == mvp ? " <dim>·</dim> <acc>★ MVP" : "")),
                         Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(4), Duration.ofMillis(800))));
                 p.sendMessage(Msg.mm("<dim>────────── " + Msg.LOGO + (solo ? " <info>Solo-Übung" : "") + " <dim>──────────"));
-                p.sendMessage(Msg.mm(win ? "  <ok>Ihr habt alle " + round + " Runden überlebt! <dim>(" + time + ")"
+                p.sendMessage(Msg.mm(win ? "  <ok>" + (survivedAll ? "Gewonnen – im Endlos-Modus bis Runde " + round + " gekommen!" : "Ihr habt alle " + round + " Runden überlebt!") + " <dim>(" + time + ")"
                         : "  <bad>" + (solo ? "Du bist" : "Ihr seid") + " in Runde " + round + " gefallen. <dim>(" + time + ")"));
                 p.sendMessage(Component.empty());
                 List<ZPlayer> sorted = new ArrayList<>(players.values());
@@ -1146,7 +1318,9 @@ public final class Game {
                         p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1f);
                     }
                 }
-                if (reward > 0) p.sendMessage(Msg.mm("  <acc>+" + reward + " Coins"));
+                if (reward > 0) p.sendMessage(Msg.mm("  <acc>+" + reward + " Coins" + (weekly ? " <dim>(inkl. +50 % Wochen-Challenge)" : "")));
+                if (weeklyLine != null) p.sendMessage(Msg.mm("  " + weeklyLine));
+                plugin.progress().notify(p, progressLines.getOrDefault(z.id, List.of()));
                 if (solo) p.sendMessage(Msg.mm("  <mut>Übungsmodus – keine Coins. Solo-Statistik: <pri>/stats"));
                 p.sendMessage(Msg.mm("<dim>──────────────────────────────"));
                 if (z.state != ZPlayer.State.ALIVE) {
@@ -1188,6 +1362,9 @@ public final class Game {
         state = State.WAITING;
         forced = false;
         solo = false;
+        survivedAll = false;
+        weekly = false;
+        theme = mapTheme;
         special = Special.NONE;
         lastSpecialRound = -99;
         bar.name(Component.empty());
@@ -1259,6 +1436,7 @@ public final class Game {
                 tickPlayers(now);
                 tickDrops(now);
                 tickSupply(now);
+                tickTraps(now);
                 if (now % 20 == 0) checkAfk(now);
                 tickLucky(now);
             }
@@ -1623,6 +1801,7 @@ public final class Game {
             return true;
         }
         z.gold -= d.price;
+        z.doorsOpened++;
         openDoors.add(d.id);
         World w = world();
         for (ZMap.SavedBlock b : d.blocks) {
@@ -1780,16 +1959,121 @@ public final class Game {
                 }
                 playSound(Sound.BLOCK_BEACON_ACTIVATE, 1f);
                 horde.powerOn();
+                announce("power");
             }
             case ULTIMATE -> upgrade(z, p, s);
             case TEAM -> plugin.menus().openTeam(p, this, z);
             case LUCKY -> lucky(z, p, s);
+            case UPGRADE -> refine(z, p, s);
+            case TRAP -> trap(z, p, s);
+        }
+    }
+
+    // ── Veredler ─────────────────────────────────────────────────────
+
+    private static final String[] ELEMENTS = {"feuer", "frost", "blitz", "gift"};
+
+    private void refine(ZPlayer z, Player p, ZMap.Shop s) {
+        if (plugin.getConfig().getBoolean("game.ultimate-needs-power", true) && !power) {
+            p.sendActionBar(Msg.mm("<bad>Kein Strom! <mut>Der Veredler braucht Strom."));
+            return;
+        }
+        WeaponSlot ws = z.slot(p.getInventory().getHeldItemSlot());
+        if (ws == null || !ws.weapon.usesAmmo()) {
+            p.sendActionBar(Msg.mm("<bad>Halte eine Schusswaffe in der Hand, die du veredeln willst."));
+            return;
+        }
+        if (z.gold < s.price) {
+            notEnough(p, s.price - z.gold);
+            return;
+        }
+        z.gold -= s.price;
+        z.upgrades++;
+        List<String> pool = new ArrayList<>(List.of(ELEMENTS));
+        if (ws.element != null) pool.remove(ws.element);
+        ws.element = pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
+        renderInventory(z);
+        World w = world();
+        Location l = s.loc(w).add(0, 1.2, 0);
+        w.spawnParticle(Particle.ENCHANT, l, 60, 0.4, 0.6, 0.4, 0.8);
+        w.spawnParticle(Particle.TOTEM_OF_UNDYING, l, 15, 0.3, 0.4, 0.3, 0.2);
+        p.playSound(p.getLocation(), Sound.BLOCK_SMITHING_TABLE_USE, 1f, 1f);
+        p.playSound(p.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 1f, 1.2f);
+        p.sendActionBar(Msg.mm("<ok>Veredelt: " + de.crafterteam.zombies.game.Combat.elementLore(ws.element)));
+    }
+
+    // ── Fallen ───────────────────────────────────────────────────────
+
+    private final Map<String, long[]> traps = new HashMap<>();   // shopId → {aktivBis, abklingBis}
+    private final Map<String, UUID> trapOwner = new HashMap<>();
+
+    private void trap(ZPlayer z, Player p, ZMap.Shop s) {
+        long now = Bukkit.getCurrentTick();
+        long[] t = traps.get(s.id);
+        if (t != null && now < t[0]) {
+            p.sendActionBar(Msg.mm("<mut>Die Falle ist schon aktiv."));
+            return;
+        }
+        if (t != null && now < t[1]) {
+            p.sendActionBar(Msg.mm("<bad>Die Falle lädt noch <dim>(" + (t[1] - now + 19) / 20 + " s)"));
+            return;
+        }
+        if (z.gold < s.price) {
+            notEnough(p, s.price - z.gold);
+            return;
+        }
+        z.gold -= s.price;
+        z.trapsUsed++;
+        int secs = plugin.getConfig().getInt("traps.seconds", 20);
+        traps.put(s.id, new long[]{now + 20L * secs, now + 20L * (secs + plugin.getConfig().getInt("traps.cooldown", 60))});
+        trapOwner.put(s.id, z.id);
+        Block b = world().getBlockAt(s.x, s.y, s.z);
+        world().playSound(b.getLocation(), "feuer".equals(s.arg) ? Sound.ITEM_FIRECHARGE_USE : Sound.BLOCK_BEACON_POWER_SELECT, 1.5f, 1f);
+        broadcast("<#FF5A28>" + ("feuer".equals(s.arg) ? "🔥" : "⚡") + " " + Msg.esc(z.name) + " hat eine Falle aktiviert!");
+    }
+
+    private void tickTraps(long now) {
+        if (traps.isEmpty() || now % 10 != 0) return;
+        World w = world();
+        double radius = plugin.getConfig().getDouble("traps.radius", 5);
+        for (var e : traps.entrySet()) {
+            if (now >= e.getValue()[0]) continue;
+            ZMap.Shop s = map.shops.get(e.getKey());
+            if (s == null) continue;
+            boolean fire = "feuer".equals(s.arg);
+            Location c = s.loc(w).add(0, 0.5, 0);
+            for (int i = 0; i < 10; i++) {
+                double a = ThreadLocalRandom.current().nextDouble(Math.PI * 2), r = ThreadLocalRandom.current().nextDouble(radius);
+                w.spawnParticle(fire ? Particle.FLAME : Particle.ELECTRIC_SPARK, c.clone().add(Math.cos(a) * r, 0.2, Math.sin(a) * r), 2, 0.1, 0.3, 0.1, 0.02);
+            }
+            Player owner = Bukkit.getPlayer(trapOwner.getOrDefault(e.getKey(), new UUID(0, 0)));
+            for (Entity en : w.getNearbyEntities(c, radius, 3, radius)) {
+                if (!(en instanceof LivingEntity le) || horde.get(le) == null || le.isDead()) continue;
+                Horde.ZMob m = horde.get(le);
+                double max = le.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH) == null ? 20 : le.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).getValue();
+                double dmg = m.type.boss ? max * 0.02 : Math.max(4, max * plugin.getConfig().getDouble("traps.damage", 0.3));
+                le.setNoDamageTicks(0);
+                plugin.combat().gunDamage(true);
+                try {
+                    if (owner != null && owner.isOnline() && owner.getWorld() == w) le.damage(dmg, owner);
+                    else le.damage(dmg);
+                } finally {
+                    plugin.combat().gunDamage(false);
+                }
+                if (fire) le.setFireTicks(60);
+                else w.spawnParticle(Particle.ELECTRIC_SPARK, le.getLocation().add(0, 1, 0), 8, 0.2, 0.5, 0.2, 0.1);
+            }
+            if (!fire && now % 20 == 0) w.playSound(c, Sound.BLOCK_BEACON_AMBIENT, 1.2f, 1.8f);
         }
     }
 
     private void buyWeapon(ZPlayer z, Player p, ZMap.Shop s) {
         Weapon w = Weapon.get(s.arg);
         if (w == null) return;
+        if (weekly(Weekly.PISTOLEN) && !w.id().equals("pistole")) {
+            p.sendActionBar(Msg.mm("<bad>Wochen-Challenge „Nur Pistole“: <mut>keine anderen Waffen."));
+            return;
+        }
         int owned = z.find(w);
         if (owned > 0) {
             WeaponSlot ws = z.slots[owned];
@@ -1964,6 +2248,10 @@ public final class Game {
 
     private void lucky(ZPlayer z, Player p, ZMap.Shop s) {
         long now = Bukkit.getCurrentTick();
+        if (weekly(Weekly.PISTOLEN)) {
+            p.sendActionBar(Msg.mm("<bad>Wochen-Challenge „Nur Pistole“: <mut>die Glückskiste ist zu."));
+            return;
+        }
         LuckyRoll r = lucky.get(s.id);
         if (r == null && luckyActive != null && !luckyActive.equals(s.id)) {
             ZMap.Shop act = map.shops.get(luckyActive);
@@ -1990,15 +2278,28 @@ public final class Game {
             return;
         }
         z.gold -= s.price;
+        z.luckyOpened++;
         List<Weapon> pool = new ArrayList<>();
         for (String id : plugin.getConfig().getStringList("game.lucky-pool")) {
             Weapon w = Weapon.get(id);
             if (w != null) pool.add(w);
         }
-        if (pool.isEmpty()) for (Weapon w : Weapon.all()) if (!w.id().equals("messer") && !w.id().equals("pistole")) pool.add(w);
+        if (pool.isEmpty()) for (Weapon w : Weapon.all())
+            if (!w.id().equals("messer") && !w.id().equals("pistole") && !w.id().equals("strahlenkanone")) pool.add(w);
+        pool.removeIf(w -> w.id().equals("strahlenkanone"));
         LuckyRoll roll = new LuckyRoll();
         roll.owner = z.id;
         roll.result = pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
+        // Wunderwaffe: sehr selten (und nur, wenn man sie noch nicht hat)
+        Weapon wonder = Weapon.get("strahlenkanone");
+        boolean hasWonder = false;
+        for (WeaponSlot w : z.slots) if (w != null && w.weapon == wonder) hasWonder = true;
+        if (wonder != null && !hasWonder && round >= plugin.getConfig().getInt("wonder-weapon.from-round", 5)
+                && ThreadLocalRandom.current().nextDouble() < plugin.getConfig().getDouble("wonder-weapon.chance", 0.04)) {
+            roll.result = wonder;
+            broadcast("<gradient:#7CFF9B:#B45CFF><b>✦ " + Msg.esc(p.getName()) + " hat die WUNDERWAFFE gezogen!</b></gradient>");
+            playSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f);
+        }
         roll.rollEnd = now + 60;
         roll.takeEnd = roll.rollEnd + 200;
         roll.display = world().spawn(s.loc(world()).add(0, 1.3, 0), ItemDisplay.class, e -> {
@@ -2071,6 +2372,7 @@ public final class Game {
             w.spawnParticle(Particle.WITCH, n, 30, 0.5, 0.5, 0.5, 0.05);
             w.playSound(n, Sound.BLOCK_ENDER_CHEST_OPEN, 1f, 1f);
             broadcast("<light_purple>✦ Die Glückskiste ist umgezogen! <mut>Jetzt: <txt>" + luckyWhere(next));
+            announce("lucky");
         }
     }
 

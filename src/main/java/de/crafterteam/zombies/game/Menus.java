@@ -176,8 +176,25 @@ public final class Menus implements Listener {
         p.openInventory(h.inv);
     }
 
+    /** Erfolge-Übersicht. */
+    public void openAchievements(Player p, java.util.UUID id, String name) {
+        var list = de.crafterteam.zombies.progress.Progress.ACHIEVEMENTS;
+        int rows = Math.min(6, (list.size() + 8) / 9 + 1);
+        Holder h = create(rows, "<acc><b>Erfolge</b> <dim>– " + Msg.esc(name));
+        int got = 0;
+        for (int i = 0; i < list.size() && i < (rows - 1) * 9; i++) {
+            var a = list.get(i);
+            boolean has = plugin.progress().has(id, a.id());
+            if (has) got++;
+            h.inv.setItem(i, Items.of(has ? Material.GOLD_INGOT : Material.GRAY_DYE, (has ? "<acc><b>🏅 " : "<mut><b>") + a.name(),
+                    "<mut>" + a.desc(), "", has ? "<ok>✔ Freigeschaltet" : "<dim>Belohnung: <acc>" + a.coins() + " Coins"));
+        }
+        h.inv.setItem((rows - 1) * 9 + 4, Items.of(Material.NETHER_STAR, "<acc><b>" + got + "/" + list.size() + " Erfolge"));
+        p.openInventory(h.inv);
+    }
+
     public void openDifficulty(Player p, Game g) {
-        Holder h = create(3, "<pri><b>Schwierigkeit");
+        Holder h = create(5, "<pri><b>Partie einstellen");
         int slot = 11;
         for (Game.Difficulty d : Game.Difficulty.values()) {
             Material m = switch (d) {
@@ -193,6 +210,30 @@ public final class Menus implements Listener {
                 pl.closeInventory();
             });
             slot += 2;
+        }
+        // Themen
+        int ts = 28;
+        for (var t : plugin.content().themes()) {
+            if (ts > 34) break;
+            boolean sel = g.theme == t;
+            h.inv.setItem(ts, Items.of(sel ? Material.LIME_BANNER : Material.WHITE_BANNER, "<txt><b>Thema: " + Msg.esc(t.name),
+                    "<mut>" + Msg.esc(t.description), sel ? "\n<ok>✔ Ausgewählt" : "\n<dim>Klicke zum Auswählen"));
+            h.actions.put(ts, pl -> {
+                if (g.state() == Game.State.WAITING || g.state() == Game.State.COUNTDOWN) g.setTheme(t);
+                openDifficulty(pl, g);
+            });
+            ts++;
+        }
+        // Wochen-Challenge
+        if (plugin.getConfig().getBoolean("weekly.enabled", true)) {
+            var w = Game.Weekly.current();
+            h.inv.setItem(22, Items.of(g.weekly() ? Material.ENCHANTED_GOLDEN_APPLE : Material.GOLDEN_APPLE,
+                    "<acc><b>🏆 Wochen-Challenge: " + w.display, "<mut>" + w.desc, "<acc>+50 % Coins <dim>· eigene Wochen-Bestenliste",
+                    g.weekly() ? "\n<ok>✔ Aktiv <dim>– Klick zum Ausschalten" : "\n<dim>Klick zum Aktivieren"));
+            h.actions.put(22, pl -> {
+                if (g.state() == Game.State.WAITING || g.state() == Game.State.COUNTDOWN) g.setWeekly(!g.weekly());
+                openDifficulty(pl, g);
+            });
         }
         p.openInventory(h.inv);
     }

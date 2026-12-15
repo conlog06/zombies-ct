@@ -43,6 +43,7 @@ public final class ZombiesPlugin extends JavaPlugin {
     private Network network;
     private Ranks ranks;
     private de.crafterteam.zombies.cosmetic.Cosmetics cosmetics;
+    private de.crafterteam.zombies.progress.Progress progress;
 
     @Override
     public void onEnable() {
@@ -73,6 +74,7 @@ public final class ZombiesPlugin extends JavaPlugin {
         games = new GameManager(this);
         ranks = new Ranks(this);
         cosmetics = new de.crafterteam.zombies.cosmetic.Cosmetics(this);
+        progress = new de.crafterteam.zombies.progress.Progress(this);
 
         var pm = getServer().getPluginManager();
         pm.registerEvents(new GameListener(this), this);
@@ -87,7 +89,7 @@ public final class ZombiesPlugin extends JavaPlugin {
         register("zombies", zc);
         // Kurzbefehle ohne /zb – Aliase aus der config: commands.direct: false schaltet sie ab
         if (getConfig().getBoolean("commands.direct", true))
-            for (String c : java.util.List.of("stats", "maps", "leave", "spectate", "solo", "kosmetik", "rang", "join", "folgen", "rekorde")) register(c, zc);
+            for (String c : java.util.List.of("stats", "maps", "leave", "spectate", "solo", "kosmetik", "rang", "join", "folgen", "rekorde", "erfolge", "aufgaben", "prestige", "woche")) register(c, zc);
         register("zsetup", setup);
 
         // Welten sind evtl. erst nach dem Start geladen → Partien einen Tick später anlegen
@@ -179,6 +181,10 @@ public final class ZombiesPlugin extends JavaPlugin {
 
     public Ranks ranks() {
         return ranks;
+    }
+
+    public de.crafterteam.zombies.progress.Progress progress() {
+        return progress;
     }
 
     public de.crafterteam.zombies.cosmetic.Cosmetics cosmetics() {

@@ -220,8 +220,10 @@ public final class Ranks implements Listener {
         String tag = plugin.proxy().clanTag(p.getUniqueId());
         if (tag != null && plugin.getConfig().getBoolean("tablist.clantag", true))
             s = s.append(Msg.mm(" <dark_gray>[<yellow>" + Msg.esc(tag) + "<dark_gray>]"));
-        if (plugin.getConfig().getBoolean("levels.show-in-tab", true))
-            s = s.append(Msg.mm(" <dark_gray>✦<gray>" + plugin.stats().level(p.getUniqueId())));
+        if (plugin.getConfig().getBoolean("levels.show-in-tab", true)) {
+            int pr = plugin.stats().prestige(p.getUniqueId());
+            s = s.append(Msg.mm(" " + (pr > 0 ? "<gold>★" + pr + "<dark_gray>·" : "<dark_gray>✦") + "<gray>" + plugin.stats().level(p.getUniqueId())));
+        }
         return s;
     }
 

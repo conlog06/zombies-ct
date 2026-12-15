@@ -175,6 +175,7 @@ WEAPONS = {
                                   muzzle=(120, 200, 255, 255), ult=u),
     "goldgraeber": lambda u: gun((200, 160, 40, 255), (255, 240, 150, 255), barrel_len=7, ult=u),
     "schockfaust": lambda u: puncher(u),
+    "strahlenkanone": lambda u: zapper(u),
 }
 
 GUN_DISPLAY = {
@@ -438,6 +439,13 @@ def leggings(spec, seed):
 
 R = (255, 255, 255, 255)
 MOBS = {
+    # ── Eiszeit ──
+    "eiszombie": dict(skin=(150, 200, 225, 255), shirt=(70, 110, 160, 255), pants=(40, 60, 100, 255), shoes=(220, 240, 255, 255),
+                      eyes=(120, 230, 255, 255), glow_eyes=True, hair=(225, 245, 255, 255), torn=True),
+    "frostbrecher": dict(skin=(120, 170, 210, 255), shirt=(200, 230, 250, 255), pants=(90, 120, 160, 255), shoes=(60, 80, 110, 255),
+                         eyes=(60, 200, 255, 255), glow_eyes=True, teeth=True, skin_spots=(0.15, (220, 245, 255, 255))),
+    "eiskoenig": dict(skin=(170, 215, 240, 255), shirt=(40, 70, 140, 255), pants=(30, 50, 100, 255), shoes=(230, 240, 255, 255),
+                      eyes=(150, 255, 255, 255), glow_eyes=True, hair=(255, 255, 255, 255)),
     # ── Totenstadt ──
     "streuner": dict(skin=(95, 140, 80, 255), shirt=(60, 110, 150, 255), pants=(55, 55, 110, 255), shoes=(50, 40, 35, 255),
                      eyes=(20, 20, 20, 255), hair=(45, 70, 40, 255), torn=True),
@@ -626,6 +634,13 @@ GUNS3D = {
         (17.5, 7, 18.5, 10, 3, "glow", {"glow": True}), (-2, 7, 2, 10, 2.5, "grip")]),
 }
 
+GUNS3D["strahlenkanone"] = dict(pal=dict(metal=(150, 150, 165, 255), dark=(35, 30, 45, 255), body=(120, 40, 160, 255), body2=(90, 30, 125, 255),
+                                         grip=(45, 40, 55, 255), accent=(80, 255, 140, 255), glow=(120, 255, 170, 255)), spec=[
+    (2, 7, 12, 11.5, 3, "body"), (12, 7.8, 15, 10.8, 2.4, "body2"), (15, 6.5, 16.2, 12, 3.6, "metal"),
+    (16.2, 7.2, 19, 11.3, 2.8, "metal"), (19, 8, 22, 10.5, 1.6, "dark"), (21.5, 8.3, 22.8, 10.2, 1.4, "glow", {"glow": True}),
+    (16.5, 6.8, 17, 11.8, 3.8, "glow", {"glow": True}), (6, 3, 8.5, 7.2, 1.8, "grip", G_GRIP),
+    (3, 11.5, 11, 13, 2, "accent"), (4, 13, 6, 14.5, 1.2, "glow", {"glow": True}), (8, 13, 10, 14.5, 1.2, "glow", {"glow": True})])
+
 GUN3D_DISPLAY = {
     "thirdperson_righthand": {"rotation": [0, -90, 0], "translation": [0, 1.5, -1.5], "scale": [0.68, 0.68, 0.68]},
     "thirdperson_lefthand": {"rotation": [0, 90, 0], "translation": [0, 1.5, -1.5], "scale": [0.68, 0.68, 0.68]},
@@ -688,6 +703,68 @@ def preview_3d(name, elements, ult):
 
 # ════════════════════════════════════════════════════════════════ Zusammenbauen
 
+# ── Ansager-Sounds (synthetisch, deterministisch) ──────────────────
+def _synth(ev):
+    import numpy as np
+    sr = 44100
+    def env(t, a=0.01, d=0.6):
+        return np.minimum(t / a, 1.0) * np.exp(-t / d)
+    def tone(f, dur, d=0.6, a=0.01, harm=(1, 0.5, 0.25)):
+        t = np.arange(int(sr * dur)) / sr
+        y = sum(h * np.sin(2 * np.pi * f * (i + 1) * t) for i, h in enumerate(harm))
+        return y * env(t, a, d)
+    def seq(parts):
+        total = max(int(sr * (st)) + len(x) for st, x in parts)
+        out = np.zeros(total)
+        for st, x in parts:
+            i = int(sr * st)
+            out[i:i + len(x)] += x
+        return out
+    rng = np.random.default_rng(42)
+    if ev == "round":
+        drum = lambda: tone(70, 0.6, 0.18, 0.002, (1, 0.3)) + rng.normal(0, 0.15, int(sr * 0.6)) * env(np.arange(int(sr * 0.6)) / sr, 0.001, 0.05)
+        y = seq([(0, drum()), (0.35, drum()), (0.75, tone(110, 1.6, 0.9, 0.08, (1, 0.6, 0.4, 0.2)) * 0.8)])
+    elif ev == "boss":
+        t = np.arange(int(sr * 2.6)) / sr
+        y = (np.sin(2 * np.pi * 55 * t) + np.sin(2 * np.pi * 58.5 * t) + 0.5 * np.sin(2 * np.pi * 82 * t)) * env(t, 0.3, 1.4)
+        y += rng.normal(0, 0.25, len(t)) * env(t, 0.5, 0.8) * 0.5
+    elif ev == "power":
+        t = np.arange(int(sr * 1.4)) / sr
+        f = 180 + 700 * (t / 1.4) ** 2
+        y = np.sin(2 * np.pi * np.cumsum(f) / sr) * env(t, 0.05, 1.2) + 0.3 * np.sin(2 * np.pi * 2 * np.cumsum(f) / sr) * env(t, 0.05, 1.0)
+    elif ev == "lucky":
+        y = seq([(i * 0.09, tone(f, 0.5, 0.25, 0.005, (1, 0.3))) for i, f in enumerate([1046, 1318, 1568, 2093, 2637])])
+    elif ev == "last":
+        y = seq([(i * 0.42, tone(f, 0.38, 0.2, 0.01, (1, 0.4, 0.2))) for i, f in enumerate([220, 233, 220, 233])])
+    elif ev == "special":
+        t = np.arange(int(sr * 3.0)) / sr
+        y = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t / d) for f, a, d in [(98, 1, 1.6), (151, 0.6, 1.2), (233, 0.45, 0.9), (347, 0.3, 0.7), (512, 0.2, 0.5)])
+        y *= np.minimum(t / 0.005, 1)
+    elif ev == "win":
+        y = seq([(0, tone(523, 0.3, 0.3)), (0.18, tone(659, 0.3, 0.3)), (0.36, tone(784, 0.3, 0.3)),
+                 (0.54, tone(523, 1.5, 1.0) + tone(659, 1.5, 1.0) + tone(784, 1.5, 1.0) + tone(1046, 1.5, 1.0) * 0.6)])
+    else:  # lose
+        y = seq([(0, tone(392, 0.6, 0.5)), (0.45, tone(349, 0.6, 0.5)), (0.9, tone(311, 0.6, 0.5)), (1.35, tone(262, 1.6, 1.0) + tone(311, 1.6, 1.0) * 0.6)])
+    y = y / (np.max(np.abs(y)) + 1e-9) * 0.8
+    return (y * 32767).astype("<i2").tobytes(), sr
+
+
+def add_sounds():
+    import subprocess, tempfile
+    sounds = {}
+    for ev in ("round", "boss", "power", "lucky", "last", "special", "win", "lose"):
+        pcm, sr = _synth(ev)
+        with tempfile.TemporaryDirectory() as d:
+            raw = os.path.join(d, "a.raw")
+            ogg = os.path.join(d, "a.ogg")
+            open(raw, "wb").write(pcm)
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", str(sr), "-ac", "1", "-i", raw,
+                            "-map_metadata", "-1", "-fflags", "+bitexact", "-c:a", "libvorbis", "-q:a", "4", ogg], check=True)
+            FILES[f"assets/{NS}/sounds/announcer/{ev}.ogg"] = open(ogg, "rb").read()
+        sounds[f"announcer.{ev}"] = {"sounds": [{"name": f"{NS}:announcer/{ev}", "stream": False}]}
+    put_json(f"assets/{NS}/sounds.json", sounds)
+
+
 def build():
     previews = []
     for name, fn in WEAPONS.items():
@@ -705,14 +782,18 @@ def build():
     sheet.save(os.path.join(ROOT, "tools", "weapons_preview.png"))
     for name, im in ICONS.items():
         add_item(name, im)
-    for i, (name, spec) in enumerate(sorted(MOBS.items())):
-        put_png(f"assets/{NS}/textures/entity/equipment/humanoid/{name}.png", skin(spec, 1000 + i))
-        put_png(f"assets/{NS}/textures/entity/equipment/humanoid_leggings/{name}.png", leggings(spec, 1000 + i))
+    NEW_MOBS = ("eiszombie", "frostbrecher", "eiskoenig")  # eigene Seeds, damit alte Skins gleich bleiben
+    old_names = sorted(n for n in MOBS if n not in NEW_MOBS)
+    for name, spec in sorted(MOBS.items()):
+        seed = 1000 + old_names.index(name) if name in old_names else 2000 + NEW_MOBS.index(name)
+        put_png(f"assets/{NS}/textures/entity/equipment/humanoid/{name}.png", skin(spec, seed))
+        put_png(f"assets/{NS}/textures/entity/equipment/humanoid_leggings/{name}.png", leggings(spec, seed))
         put_json(f"assets/{NS}/equipment/{name}.json", {"layers": {
             "humanoid": [{"texture": f"{NS}:{name}"}],
             "humanoid_leggings": [{"texture": f"{NS}:{name}"}]}})
     put_png(f"assets/{NS}/textures/entity/equipment/wolf_body/koeter.png", wolf_skin(77))
     put_json(f"assets/{NS}/equipment/koeter.json", {"layers": {"wolf_body": [{"texture": f"{NS}:koeter"}]}})
+    add_sounds()
     put_json("pack.mcmeta", {"pack": {
         "description": "§2CrafterTeam Zombies §7– Waffen & Mob-Skins",
         "pack_format": 46, "supported_formats": {"min_inclusive": 46, "max_inclusive": 9999},

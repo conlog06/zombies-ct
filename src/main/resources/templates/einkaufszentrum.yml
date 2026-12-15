@@ -1050,6 +1050,30 @@ shops:
     block: -226,8,-456
     pair: -226,8,-455
     room: lobby
+  shop32:
+    type: UPGRADE
+    arg: ''
+    price: 2500
+    block: -260,14,-471
+    room: boutiquen
+  shop33:
+    type: TRAP
+    arg: strom
+    price: 1000
+    block: -188,7,-462
+    room: atrium
+  shop34:
+    type: TRAP
+    arg: feuer
+    price: 1000
+    block: -286,6,-493
+    room: garage
+  shop35:
+    type: TRAP
+    arg: strom
+    price: 1000
+    block: -205,7,-519
+    room: plaza
 elevators:
   aufzug_west:
     name: Aufzug West
@@ -1084,7 +1108,7 @@ elevators:
       name: Plaza
       door: -212,21,-526
       stand: -211.50,21.00,-526.50,180.0,0.0
-template-version: 3
+template-version: 4
 edits:
 - copy -245,10,-511 -245,10,-510
 - copy -245,9,-511 -245,9,-510
@@ -1245,3 +1269,7 @@ edits:
 - set -265,6,-451 minecraft:chest[facing=south,type=right]
 - set -226,8,-456 minecraft:chest[facing=east,type=left]
 - set -226,8,-455 minecraft:chest[facing=east,type=right]
+- set -260,14,-471 minecraft:smithing_table
+- set -188,7,-462 minecraft:lodestone
+- set -286,6,-493 minecraft:lodestone
+- set -205,7,-519 minecraft:lodestone

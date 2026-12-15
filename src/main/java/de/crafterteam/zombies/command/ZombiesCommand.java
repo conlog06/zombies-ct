@@ -75,6 +75,64 @@ public final class ZombiesCommand implements TabExecutor {
                         || (a.length > 2 && (a[2].equalsIgnoreCase("folgen") || a[2].equalsIgnoreCase("follow")));
                 g.spectatorTeleport(p, a[1], follow);
             }
+            case "erfolge", "achievements" -> {
+                if (p == null) return true;
+                java.util.UUID id = p.getUniqueId();
+                String name = p.getName();
+                if (a.length > 1) {
+                    java.util.UUID o = plugin.stats().byName(a[1]);
+                    if (o != null) {
+                        id = o;
+                        name = a[1];
+                    }
+                }
+                plugin.menus().openAchievements(p, id, name);
+            }
+            case "aufgaben", "daily", "quests" -> {
+                if (p == null) return true;
+                var pr = plugin.progress();
+                s.sendMessage(Msg.mm("<dim>────── <info><b>✔ Tagesaufgaben</b> <dim>(" + de.crafterteam.zombies.progress.Progress.today() + ") ──────"));
+                for (var q : pr.daily(p.getUniqueId())) {
+                    long have = Math.min(q.goal(), pr.dailyProgress(p.getUniqueId(), q));
+                    boolean done = have >= q.goal();
+                    s.sendMessage(Msg.mm(" " + (done ? "<ok>✔ <dim><st>" : "<mut>• <txt>") + String.format(q.text(), q.goal()) + (done ? "</st>" : "")
+                            + " " + Msg.bar(have, q.goal(), 10, done ? "ok" : "info", "dim") + " <dim>" + have + "/" + q.goal() + " <acc>" + q.coins() + " Coins"));
+                }
+                s.sendMessage(Msg.mm(" <dim>Fortschritt zählt am Ende jeder Partie. Neue Aufgaben um Mitternacht."));
+            }
+            case "prestige" -> {
+                if (p == null) return true;
+                int need = plugin.getConfig().getInt("levels.prestige-level", 50);
+                int lvl = plugin.stats().level(p.getUniqueId());
+                if (lvl < need) {
+                    Msg.send(p, "<bad>Prestige ab Level " + need + " <dim>(du bist Level " + lvl + ")");
+                    return true;
+                }
+                if (a.length < 2 || !a[1].equalsIgnoreCase("bestätigen")) {
+                    Msg.send(p, "<acc>★ Prestige: <mut>Dein Level wird auf 1 gesetzt, dafür bekommst du ein Prestige-Abzeichen ★ im Tab und <acc>"
+                            + plugin.getConfig().getInt("levels.prestige-coins", 2500) + " Coins<mut>. "
+                            + "<click:run_command:'/prestige bestätigen'><hover:show_text:'<mut>Prestige jetzt machen'><ok>[Bestätigen]</ok></hover></click>");
+                    return true;
+                }
+                plugin.stats().doPrestige(p.getUniqueId());
+                plugin.lobbyBridge().addCoins(p.getUniqueId(), p.getName(), plugin.getConfig().getInt("levels.prestige-coins", 2500));
+                int pr = plugin.stats().prestige(p.getUniqueId());
+                for (Player o : org.bukkit.Bukkit.getOnlinePlayers())
+                    Msg.send(o, "<gold>★ " + Msg.esc(p.getName()) + " hat Prestige " + pr + " erreicht!");
+                p.playSound(p.getLocation(), org.bukkit.Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 0.8f);
+            }
+            case "woche", "weekly", "challenge" -> {
+                var w = Game.Weekly.current();
+                s.sendMessage(Msg.mm("<dim>────── <acc><b>🏆 Wochen-Challenge</b> <dim>(" + Game.Weekly.weekKey() + ") ──────"));
+                s.sendMessage(Msg.mm(" <txt><b>" + w.display + "</b> <dim>– <mut>" + w.desc));
+                s.sendMessage(Msg.mm(" <mut>Aktivieren: <txt>Schwierigkeit wählen</txt> in der Wartelobby · <acc>+50 % Coins"));
+                for (Game g : plugin.games().all()) {
+                    String key = "weekly." + Game.Weekly.weekKey() + "." + g.map.id;
+                    long best = plugin.stats().recordTime(key, 0);
+                    s.sendMessage(Msg.mm(" <txt>" + Msg.esc(g.map.display) + " <dim>· " + (best > 0 ? "<mut>Beste Runde <blood>" + best + " <dim>– "
+                            + Msg.esc(plugin.stats().recordTeam(key, 0)) : "<dim>noch kein Eintrag")));
+                }
+            }
             case "rekorde", "records", "bestzeiten" -> {
                 s.sendMessage(Msg.mm("<dim>────── <acc><b>🏁 Map-Rekorde</b> <dim>(Teamzeit bis Runde) ──────"));
                 for (Game g : plugin.games().all()) {
@@ -226,6 +284,7 @@ public final class ZombiesCommand implements TabExecutor {
                 s.sendMessage(Msg.mm(" <pri>/solo <dim>– <mut>Solo-Übung (eigene Statistik)"));
                 s.sendMessage(Msg.mm(" <pri>/folgen <spieler> <dim>– <mut>als Toter/Zuschauer zu Mitspielern"));
                 s.sendMessage(Msg.mm(" <pri>/rekorde <dim>– <mut>schnellste Teams pro Map (Runde 10/20/30)"));
+                s.sendMessage(Msg.mm(" <pri>/erfolge /aufgaben /woche /prestige <dim>– <mut>Fortschritt & Herausforderungen"));
                 s.sendMessage(Msg.mm(" <pri>/kosmetik <dim>– <mut>Kill-Effekte & Schuss-Spuren"));
                 s.sendMessage(Msg.mm(" <dim>Kurzbefehle: /stats /leave /maps /solo /kosmetik /rang – ohne /zb"));
                 s.sendMessage(Msg.mm(" <pri>/zombies stats [spieler] <dim>– <mut>Statistiken"));
@@ -256,7 +315,7 @@ public final class ZombiesCommand implements TabExecutor {
             return List.of();
         }
         if (a.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate", "solo", "kosmetik", "tp", "rekorde"));
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate", "solo", "kosmetik", "tp", "rekorde", "erfolge", "aufgaben", "prestige", "woche"));
             if (s.hasPermission("zombies.start")) subs.add("start");
             if (s.hasPermission("zombies.admin")) subs.addAll(List.of("stop", "gold"));
             return subs.stream().filter(x -> x.startsWith(a[0].toLowerCase())).toList();

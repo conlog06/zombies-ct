@@ -438,6 +438,8 @@ public final class SetupCommand implements TabExecutor, Listener {
         return switch (t) {
             case ULTIMATE -> plugin.getConfig().getInt("prices.ultimate", 1500);
             case LUCKY -> plugin.getConfig().getInt("prices.lucky", 1000);
+            case UPGRADE -> plugin.getConfig().getInt("prices.upgrade", 2500);
+            case TRAP -> plugin.getConfig().getInt("prices.trap", 1000);
             default -> 0;
         };
     }

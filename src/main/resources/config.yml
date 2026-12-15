@@ -131,6 +131,8 @@ prices:
   ammo-supply: 1000
   full-revive: 2000
   dragon: 3000
+  upgrade: 2500
+  trap: 1000
   dragon-increase: 1000
 
 powerups:
@@ -272,6 +274,9 @@ levels:
   enabled: true
   show-in-tab: true
   coins-per-level: 20
+  # /prestige ab diesem Level: Level zurück auf 1, ★ im Tab, Coins
+  prestige-level: 50
+  prestige-coins: 2500
 
 # Versorgungsabwurf: zufällig in einer Runde fällt eine Kiste in einem offenen Raum – wer zuerst da ist, öffnet sie
 # (Gold für alle, volle Munition, Doppeltes Gold oder Sofort-Tod)
@@ -290,3 +295,37 @@ afk:
   enabled: true
   warn-seconds: 60
   seconds: 90
+
+# Veredler (Maschine, braucht Strom): gibt der gehaltenen Waffe ein Element (Feuer/Frost/Blitz/Gift). Preis im Shop.
+# Fallen: aktivierbar für den Shop-Preis, treffen alle Gegner im Umkreis (radius) für seconds Sekunden, dann Abklingzeit.
+traps:
+  seconds: 20
+  cooldown: 60
+  radius: 5
+  damage: 0.3          # Anteil der Max-Lebenspunkte pro halbe Sekunde (Bosse: 2 %)
+
+# Wunderwaffe „Strahlenkanone“: seltene Chance in der Glückskiste
+wonder-weapon:
+  from-round: 5
+  chance: 0.04
+
+# Nach der letzten Runde weiterspielen (Endlos-Modus) – zählt als Sieg, eigene Bestenliste über "beste Runde"
+endless-after-win:
+  enabled: true
+  solo: true
+
+# Wöchentliche Herausforderung (in der Wartelobby über "Schwierigkeit wählen" aktivierbar): +50 % Coins, eigene Bestenliste (/woche)
+weekly:
+  enabled: true
+
+# Erfolge (/erfolge) & Tagesaufgaben (/aufgaben): Coins + XP
+progress:
+  enabled: true
+  daily-xp: 50
+
+# Ansager: Sprüche im Chat + eigene Sounds aus dem Ressourcenpaket (zombies:announcer.<ereignis>).
+# Eigene Sounds: announcer.sounds.<ereignis>: '<sound-key>' (leer = kein Sound)
+announcer:
+  enabled: true
+  chat: true
+  sounds: {}

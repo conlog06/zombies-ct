@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "zombies:frostbrecher"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "zombies:frostbrecher"
+      }
+    ]
+  }
+}

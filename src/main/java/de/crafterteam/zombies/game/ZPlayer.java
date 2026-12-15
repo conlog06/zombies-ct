@@ -26,6 +26,8 @@ public final class ZPlayer {
     /** Anti-AFK: letzte Aktivität (Tick) */
     public long lastActive;
     public boolean afkWarned;
+    /** Zähler für Tagesaufgaben/Erfolge (pro Partie) */
+    public int luckyOpened, doorsOpened, trapsUsed, upgrades;
     public long lastKill;
     public final WeaponSlot[] slots = new WeaponSlot[4];
     public final Set<Perk> perks = EnumSet.noneOf(Perk.class);
