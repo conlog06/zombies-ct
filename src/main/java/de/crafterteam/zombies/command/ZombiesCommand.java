@@ -125,7 +125,7 @@ public final class ZombiesCommand implements TabExecutor {
                 var w = Game.Weekly.current();
                 s.sendMessage(Msg.mm("<dim>────── <acc><b>🏆 Wochen-Challenge</b> <dim>(" + Game.Weekly.weekKey() + ") ──────"));
                 s.sendMessage(Msg.mm(" <txt><b>" + w.display + "</b> <dim>– <mut>" + w.desc));
-                s.sendMessage(Msg.mm(" <mut>Aktivieren: <txt>Schwierigkeit wählen</txt> in der Wartelobby · <acc>+50 % Coins"));
+                s.sendMessage(Msg.mm(" <mut>Aktivieren: <txt>Partie einstellen</txt> (Zombie-Kopf in der Wartelobby) · <acc>+50 % Coins"));
                 for (Game g : plugin.games().all()) {
                     String key = "weekly." + Game.Weekly.weekKey() + "." + g.map.id;
                     long best = plugin.stats().recordTime(key, 0);

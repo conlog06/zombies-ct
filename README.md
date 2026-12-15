@@ -76,6 +76,23 @@ Server starten – er wird automatisch in `Sackgasse` umbenannt, konvertiert und
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
 
+## Neu in 2.0
+
+- **Veredler** (Maschine, braucht Strom, 2.500 Gold): gibt der gehaltenen Waffe ein Element – 🔥 Feuer, ❄ Frost,
+  ⚡ Blitz (springt auf 2 Gegner über) oder ☠ Gift. Nochmal veredeln = anderes Element.
+- **Fallen**: Elektro- und Feuerfallen (1.000 Gold) – 20 s lang Schaden an allen Gegnern im Umkreis von 5 Blöcken,
+  danach 60 s Abklingzeit. Einkaufszentrum: Atrium, Tiefgarage, Plaza · Sackgasse: Gasse, Innenhof, Wohnungen.
+- **Wunderwaffe „Strahlenkanone“**: 4 % Chance in der Glückskiste (ab Runde 5) – durchschlägt jeden Gegner in der Linie.
+- **Endlos-Modus**: Nach Runde 30 geht es weiter – der Sieg zählt sofort, die Bestenliste zählt die beste Runde.
+- **Erfolge** (`/erfolge`, 22 Stück) & **Tagesaufgaben** (`/aufgaben`, 3 pro Tag) mit Coins & XP.
+- **Wochen-Challenge** (`/woche`): jede Woche eine andere Regel (Doppelte Horde, Glaskanone, Hetzjagd, Nur Pistole,
+  Finsternis, Sparfuchs) – aktivierbar über „Partie einstellen“, +50 % Coins, eigene Wochen-Bestenliste.
+- **Prestige** (`/prestige` ab Level 50): Level zurück auf 1, ★ im Tab, 2.500 Coins.
+- **Ansager**: Sprüche + eigene Sounds (Ressourcenpaket) bei Rundenstart, Boss, Strom, Glückskiste, letzten Gegnern, Sonderrunde, Sieg & Niederlage.
+- **Boss-Intro**: Blitz, Titel mit Boss-Namen, kurze Dunkelheit, Boss steht 2,5 s still und leuchtet.
+- **Neues Thema „Eiszeit“**: Eisleichen, Schneehunde, Frostschützen, Eisbären, Frostbrecher (Frost-Nova) und die Bosse
+  Frostbestie, Gletscherriese & der Eiskönig – auswählbar über „Partie einstellen“ auf jeder Map.
+
 ## Neu in 1.9
 
 - **Zombies-Level**: XP für Kills, Kopfschüsse, Wiederbelebungen, Runden, Sieg & MVP. Level im Tab (✦12), in `/stats`

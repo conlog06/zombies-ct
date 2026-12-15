@@ -314,7 +314,7 @@ endless-after-win:
   enabled: true
   solo: true
 
-# Wöchentliche Herausforderung (in der Wartelobby über "Schwierigkeit wählen" aktivierbar): +50 % Coins, eigene Bestenliste (/woche)
+# Wöchentliche Herausforderung (in der Wartelobby über "Partie einstellen" aktivierbar): +50 % Coins, eigene Bestenliste (/woche)
 weekly:
   enabled: true
 

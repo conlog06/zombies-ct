@@ -859,8 +859,8 @@ public final class Game {
     private void giveLobbyItems(Player p) {
         PlayerInventory inv = p.getInventory();
         inv.clear();
-        inv.setItem(0, Items.tag(Items.icon("teammachine", Material.ZOMBIE_HEAD, "<pri><b>Schwierigkeit wählen",
-                "<mut>Nur der erste Spieler kann wählen"), "difficulty"));
+        inv.setItem(0, Items.tag(Items.icon("teammachine", Material.ZOMBIE_HEAD, "<pri><b>Partie einstellen",
+                "<mut>Schwierigkeit, Thema & Wochen-Challenge", "<mut>Nur der erste Spieler kann wählen"), "difficulty"));
         inv.setItem(8, Items.tag(Items.of(Material.RED_BED, "<bad><b>Verlassen", "<mut>Zurück zur Lobby"), "leave"));
         if (plugin.games().all().size() > 1)
             inv.setItem(1, Items.tag(Items.of(Material.COMPASS, "<pri><b>Map wählen", "<mut>Andere Partie beitreten", "<mut>oder bei vollen Partien zuschauen"), "maps"));
