@@ -88,7 +88,8 @@ public final class ZombiesPlugin extends JavaPlugin {
         ZombiesCommand zc = new ZombiesCommand(this);
         register("zombies", zc);
         // Kurzbefehle ohne /zb – Aliase aus der config: commands.direct: false schaltet sie ab
-        if (getConfig().getBoolean("commands.direct", true))
+        // (auf dem gemeinsamen Server mit dem Turnier-Plugin bleiben sie aus – /join, /leave, /stats gehören dort allen)
+        if (getConfig().getBoolean("commands.direct", true) && !de.crafterteam.zombies.util.TurnierHook.shared())
             for (String c : java.util.List.of("stats", "maps", "leave", "spectate", "solo", "kosmetik", "rang", "join", "folgen", "rekorde", "erfolge", "aufgaben", "prestige", "woche")) register(c, zc);
         register("zsetup", setup);
 
@@ -100,7 +101,7 @@ public final class ZombiesPlugin extends JavaPlugin {
             if (network.serverMode()) for (Player p : Bukkit.getOnlinePlayers()) games.quickJoin(p);
             Bukkit.getScheduler().runTaskTimer(this, games::refreshVisibility, 40L, 40L);
         });
-        getLogger().info("Zombies " + getPluginMeta().getVersion() + " aktiviert.");
+        getLogger().info("Zombies " + getPluginMeta().getVersion() + " aktiviert." + (de.crafterteam.zombies.util.TurnierHook.shared() ? " Gemeinsamer Server mit dem Turnier-Plugin erkannt." : ""));
     }
 
     private void register(String name, Object executor) {

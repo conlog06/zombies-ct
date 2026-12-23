@@ -40,7 +40,8 @@ public final class Network implements Listener {
     }
 
     public boolean serverMode() {
-        return plugin.getConfig().getBoolean("server-mode.enabled", false);
+        // gemeinsamer Server mit dem Turnier-Plugin: niemanden automatisch übernehmen
+        return plugin.getConfig().getBoolean("server-mode.enabled", false) && !de.crafterteam.zombies.util.TurnierHook.shared();
     }
 
     public boolean bungee() {
@@ -50,6 +51,11 @@ public final class Network implements Listener {
 
     /** Auf den Lobby-Server schicken. @return false wenn Bungee aus ist */
     public boolean toLobbyServer(Player p) {
+        if (de.crafterteam.zombies.util.TurnierHook.shared()) {
+            // gemeinsamer Server: zurück in die Turnier-Lobby
+            p.setGameMode(Bukkit.getDefaultGameMode());
+            return de.crafterteam.zombies.util.TurnierHook.toLobby(p);
+        }
         if (!bungee()) return false;
         return connect(p, plugin.getConfig().getString("bungee.lobby-server"));
     }
@@ -103,7 +109,7 @@ public final class Network implements Listener {
         Player p = e.getPlayer();
         plugin.lobbyBridge().onJoin(p);
         updateTab(p);
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        if (!de.crafterteam.zombies.util.TurnierHook.shared()) Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (p.isOnline()) plugin.pack().send(p);
         }, 30L);
         if (plugin.games().tryRejoin(p)) return;
@@ -147,7 +153,7 @@ public final class Network implements Listener {
     /** MOTD mit Status – praktisch für Server-Selector auf dem Proxy. */
     @EventHandler
     public void onPing(PaperServerListPingEvent e) {
-        if (!plugin.getConfig().getBoolean("motd.enabled", true)) return;
+        if (!plugin.getConfig().getBoolean("motd.enabled", true) || de.crafterteam.zombies.util.TurnierHook.shared()) return;
         int open = 0, running = 0;
         for (Game g : plugin.games().all()) {
             if (g.joinable()) open++;

@@ -235,7 +235,8 @@ public final class Ranks implements Listener {
 
     /** Alle 2 s: Tab-Name & Nametag-Teams – nur bei Änderung. */
     public void applyAll() {
-        if (!enabled()) return;
+        // gemeinsamer Server: Tab-Liste und Nametags gehören dem Server, nicht Zombies
+        if (!enabled() || de.crafterteam.zombies.util.TurnierHook.shared()) return;
         Set<Scoreboard> boards = new HashSet<>();
         boards.add(Bukkit.getScoreboardManager().getMainScoreboard());
         for (Player p : Bukkit.getOnlinePlayers()) boards.add(p.getScoreboard());
