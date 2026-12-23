@@ -1249,6 +1249,15 @@ public final class Game {
             Map<UUID, de.crafterteam.zombies.stats.Stats.Entry> before = new HashMap<>();
             for (ZPlayer z : players.values()) before.put(z.id, plugin.stats().record(z, round, win, true, solo, z == mvp));
             for (ZPlayer z : disconnected.values()) plugin.stats().record(z, round, false, false, solo, false);
+            // Turnier-System: Platzierung nach Leistung (wie MVP-Wertung), Kills, Wiederbelebungen als Ziel
+            if (de.crafterteam.zombies.util.TurnierHook.active()) {
+                List<ZPlayer> ranked = new ArrayList<>(players.values());
+                ranked.sort((a, b) -> Double.compare(score(b), score(a)));
+                de.crafterteam.zombies.util.TurnierHook.Result report = de.crafterteam.zombies.util.TurnierHook.result("zombies");
+                for (int i = 0; i < ranked.size(); i++) report.add(ranked.get(i).id, ranked.get(i).name, i + 1, ranked.get(i).kills, ranked.get(i).revives);
+                for (ZPlayer z : disconnected.values()) report.add(z.id, z.name, ranked.size() + 1, z.kills, z.revives);
+                report.send();
+            }
             // Zombies-Level: XP für Kills, Kopfschüsse, Wiederbelebungen, Runden und Sieg (Solo: halbe XP)
             Map<UUID, long[]> xpInfo = new HashMap<>();
             if (plugin.getConfig().getBoolean("levels.enabled", true)) for (ZPlayer z : players.values()) {
