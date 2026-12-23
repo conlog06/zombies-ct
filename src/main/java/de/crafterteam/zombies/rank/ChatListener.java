@@ -35,6 +35,8 @@ public final class ChatListener implements Listener {
                 // Partie-Daten ändern sich gerade – dann eben an alle
             }
         }
+        // gemeinsamer Server: Chat außerhalb der Partien gehört dem Server
+        if (de.crafterteam.zombies.util.TurnierHook.shared() && plugin.games().get(p) == null && plugin.games().spectating(p) == null) return;
         String raw = Msg.plain(e.message());
         boolean colors = p.hasPermission("zombies.chat.color") || p.hasPermission("lobbysystem.chat.color") || p.hasPermission("bungeesystem.chat.color");
         Component msg = colors ? Msg.mm(Msg.legacy(Msg.esc(raw))) : Component.text(raw);
@@ -53,6 +55,7 @@ public final class ChatListener implements Listener {
     /** Eigene Join-/Quit-Nachrichten statt der Minecraft-Standardtexte (leer = keine). */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onJoin(PlayerJoinEvent e) {
+        if (de.crafterteam.zombies.util.TurnierHook.shared()) return;
         e.joinMessage(null);
         String f = plugin.getConfig().getString("messages.join", "");
         if (f == null || f.isBlank()) return;
@@ -67,6 +70,7 @@ public final class ChatListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuit(PlayerQuitEvent e) {
+        if (de.crafterteam.zombies.util.TurnierHook.shared()) return;
         e.quitMessage(null);
         String f = plugin.getConfig().getString("messages.quit", "");
         if (f == null || f.isBlank()) return;

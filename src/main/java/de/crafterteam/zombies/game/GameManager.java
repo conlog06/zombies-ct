@@ -142,6 +142,7 @@ public final class GameManager {
         if (sp != null) sp.unspectate(p);
         boolean ok = g.join(p);
         if (ok) {
+            if (de.crafterteam.zombies.util.TurnierHook.shared() && !plugin.pack().loaded(p)) plugin.pack().send(p);
             Msg.send(p, "<ok>Du bist <pri>" + Msg.esc(g.map.display) + " <mut>(" + g.theme.name + ")<ok> beigetreten.");
             changed();
         }
