@@ -76,6 +76,24 @@ Server starten – er wird automatisch in `Sackgasse` umbenannt, konvertiert und
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
 
+## Neu in 2.1
+
+- **Schutzengel** (Power-up ab Runde 4): Beim nächsten Fallen steht man sofort wieder auf.
+- **Nahkampf-Upgrades** an der Team-Maschine: Kampfmesser → Machete (1.000) → Kettensäge (2.500).
+- **Granaten**: Q wirft eine Splittergranate, Shift+Q Molotow (Flammenfeld) oder Köder (lockt Gegner an, explodiert).
+  Jeder startet mit 2 Splittergranaten, Nachschub an der Team-Maschine.
+- **Geheimnis**: 3 versteckte Artefakte pro Partie – alle gefunden: Strahlenkanone + 1.000 Gold für alle + Erfolg.
+- **Elite-Gegner**: selten, leuchtend, 4× Leben, +200 Gold.
+- **Themen-Abstimmung**: alle stimmen in „Partie einstellen“ ab, beim Start gewinnt die Mehrheit.
+- **Schnellchat**: Shift+F – „Hilfe!“, „Brauche Munition!“, „Tür öffnen?“ … mit Symbol über dem Kopf.
+- **Highlights** in der Auswertung: längste Kill-Serie, Kopfschuss-König, knappste Rettung, Boss-Kill.
+- **Saison-Pass** (`/saison`): 30 Stufen pro Monat, Coins & exklusive Kosmetik (Saison-Krone, -Funken, -Neon).
+- **Mehr Kosmetik**: Fall-Effekte, Leichen-Hüte und **Waffen-Skins** (Gold, Neon, Tarn – eigene 3D-Modelle).
+- **Statistik-Webseite**: `http://<server>:8165/` mit Bestenliste, Map-Rekorden & Wochen-Challenge, JSON unter `/api/stats`.
+- **Map-Editor**: `/zsetup editor` – Werkzeuge in der Hotbar für Räume, Fenster, Türen, Shops, Spawn.
+- **Mehrere Partien pro Map**: `instances: {einkaufszentrum: 2}` kopiert die Welt und startet eine zweite Partie.
+- **Admin-Werkzeuge**: `/zb admin god|skip|round <n>|spawn <gegner> [n]|power|debug`.
+
 ## Neu in 2.0
 
 - **Veredler** (Maschine, braucht Strom, 2.500 Gold): gibt der gehaltenen Waffe ein Element – 🔥 Feuer, ❄ Frost,

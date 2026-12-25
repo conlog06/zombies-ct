@@ -57,6 +57,32 @@ public final class Worlds {
                 || new File(dimensionsDir(), key(name)).isDirectory();
     }
 
+    /**
+     * Welt für eine weitere Partie kopieren (gleiche Map, eigene Welt). Die Quelle wird vorher gespeichert.
+     * @return die geladene Kopie oder null
+     */
+    public static World copy(World source, String name) throws IOException {
+        World have = find(name);
+        if (have != null) return have;
+        File src = source.getWorldFolder();
+        File dest = new File(src.getParentFile(), key(name));
+        if (src.getParentFile().equals(Bukkit.getWorldContainer())) dest = new File(Bukkit.getWorldContainer(), name);
+        if (!dest.isDirectory()) {
+            source.save();
+            java.nio.file.Path from = src.toPath(), to = dest.toPath();
+            try (var walk = java.nio.file.Files.walk(from)) {
+                for (java.nio.file.Path pth : (Iterable<java.nio.file.Path>) walk::iterator) {
+                    String n = pth.getFileName().toString();
+                    if (n.equals("uid.dat") || n.equals("session.lock")) continue;
+                    java.nio.file.Path t = to.resolve(from.relativize(pth));
+                    if (java.nio.file.Files.isDirectory(pth)) java.nio.file.Files.createDirectories(t);
+                    else java.nio.file.Files.copy(pth, t, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+        return load(name);
+    }
+
     public static World load(String name) {
         World w = find(name);
         if (w != null) return w;

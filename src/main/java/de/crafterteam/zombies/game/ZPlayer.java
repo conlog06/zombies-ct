@@ -28,6 +28,10 @@ public final class ZPlayer {
     public boolean afkWarned;
     /** Zähler für Tagesaufgaben/Erfolge (pro Partie) */
     public int luckyOpened, doorsOpened, trapsUsed, upgrades;
+    /** Granaten & Schutzengel */
+    public int frag, molotov, decoy;
+    public long lastThrow, lastQuick;
+    public boolean totem, secret;
     public long lastKill;
     public final WeaponSlot[] slots = new WeaponSlot[4];
     public final Set<Perk> perks = EnumSet.noneOf(Perk.class);

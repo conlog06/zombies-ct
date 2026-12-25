@@ -74,6 +74,20 @@ public final class Combat {
         };
     }
 
+    /** 3D-Waffen mit Skin-Varianten im Ressourcenpaket. */
+    private static final java.util.Set<String> SKINNABLE = java.util.Set.of("pistole", "sturmgewehr", "schrotflinte", "praezisionsgewehr",
+            "raketenwerfer", "flammenwerfer", "blitzschleuder", "frostkanone", "giftpfeilrohr", "wasserwerfer", "goldgraeber", "schockfaust", "strahlenkanone");
+
+    /** Waffe mit Waffen-Skin (Kosmetik) des Besitzers. */
+    public ItemStack weaponItem(WeaponSlot ws, int slot, org.bukkit.entity.Player owner) {
+        ItemStack it = weaponItem(ws, slot);
+        if (owner != null && SKINNABLE.contains(ws.weapon.id())) {
+            String skin = plugin.cosmetics().weaponSkin(owner);
+            if (skin != null) Items.model(it, ws.weapon.model(ws.level) + "_" + skin);
+        }
+        return it;
+    }
+
     public ItemStack weaponItem(WeaponSlot ws, int slot) {
         Weapon w = ws.weapon;
         List<String> lore = new ArrayList<>();

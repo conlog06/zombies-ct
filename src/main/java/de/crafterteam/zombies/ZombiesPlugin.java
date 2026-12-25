@@ -44,6 +44,9 @@ public final class ZombiesPlugin extends JavaPlugin {
     private Ranks ranks;
     private de.crafterteam.zombies.cosmetic.Cosmetics cosmetics;
     private de.crafterteam.zombies.progress.Progress progress;
+    private de.crafterteam.zombies.web.StatsWeb web;
+    private de.crafterteam.zombies.map.Editor editor;
+    private SetupCommand setup;
 
     @Override
     public void onEnable() {
@@ -65,6 +68,8 @@ public final class ZombiesPlugin extends JavaPlugin {
         menus = new Menus(this);
         pack = new PackManager(this);
         pack.start();
+        web = new de.crafterteam.zombies.web.StatsWeb(this);
+        web.start();
         lobbyBridge = new LobbyBridge(this);
         lobbyBridge.start();
         proxy = new ProxyBridge(this);
@@ -83,14 +88,16 @@ public final class ZombiesPlugin extends JavaPlugin {
         pm.registerEvents(network, this);
         pm.registerEvents(ranks, this);
         pm.registerEvents(new de.crafterteam.zombies.rank.ChatListener(this), this);
-        SetupCommand setup = new SetupCommand(this);
+        setup = new SetupCommand(this);
         pm.registerEvents(setup, this);
+        editor = new de.crafterteam.zombies.map.Editor(this);
+        pm.registerEvents(editor, this);
         ZombiesCommand zc = new ZombiesCommand(this);
         register("zombies", zc);
         // Kurzbefehle ohne /zb – Aliase aus der config: commands.direct: false schaltet sie ab
         // (auf dem gemeinsamen Server mit dem Turnier-Plugin bleiben sie aus – /join, /leave, /stats gehören dort allen)
         if (getConfig().getBoolean("commands.direct", true) && !de.crafterteam.zombies.util.TurnierHook.shared())
-            for (String c : java.util.List.of("stats", "maps", "leave", "spectate", "solo", "kosmetik", "rang", "join", "folgen", "rekorde", "erfolge", "aufgaben", "prestige", "woche")) register(c, zc);
+            for (String c : java.util.List.of("stats", "maps", "leave", "spectate", "solo", "kosmetik", "rang", "join", "folgen", "rekorde", "erfolge", "aufgaben", "prestige", "woche", "saison")) register(c, zc);
         register("zsetup", setup);
 
         // Welten sind evtl. erst nach dem Start geladen → Partien einen Tick später anlegen
@@ -120,6 +127,7 @@ public final class ZombiesPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (web != null) web.stop();
         if (games != null) games.shutdown();
         if (stats != null) stats.save();
         if (lobbyBridge != null) lobbyBridge.stop();
@@ -182,6 +190,14 @@ public final class ZombiesPlugin extends JavaPlugin {
 
     public Ranks ranks() {
         return ranks;
+    }
+
+    public SetupCommand setup() {
+        return setup;
+    }
+
+    public de.crafterteam.zombies.map.Editor editor() {
+        return editor;
     }
 
     public de.crafterteam.zombies.progress.Progress progress() {

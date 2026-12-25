@@ -79,7 +79,7 @@ public final class Game {
     public enum PowerUp {
         INSTAKILL("Sofort-Tod", "pu_instakill", "<blood>"), MAXAMMO("Volle Munition", "pu_maxammo", "<info>"),
         DOUBLEGOLD("Doppeltes Gold", "pu_doublegold", "<g>"), CARPENTER("Zimmermann", "pu_carpenter", "<acc>"),
-        BONUSGOLD("Goldregen", "pu_bonusgold", "<g>");
+        BONUSGOLD("Goldregen", "pu_bonusgold", "<g>"), TOTEM("Schutzengel", "", "<ok>");
         public final String display, icon, color;
 
         PowerUp(String display, String icon, String color) {
@@ -460,6 +460,9 @@ public final class Game {
         clearSupply();
         traps.clear();
         trapOwner.clear();
+        fires.clear();
+        clearSecrets();
+        themeVotes.clear();
         for (LuckyRoll r : lucky.values()) if (r.display != null) r.display.remove();
         lucky.clear();
         if (atmosphere != null) atmosphere.reset();
@@ -860,7 +863,7 @@ public final class Game {
         PlayerInventory inv = p.getInventory();
         inv.clear();
         inv.setItem(0, Items.tag(Items.icon("teammachine", Material.ZOMBIE_HEAD, "<pri><b>Partie einstellen",
-                "<mut>Schwierigkeit, Thema & Wochen-Challenge", "<mut>Nur der erste Spieler kann wählen"), "difficulty"));
+                "<mut>Schwierigkeit, Thema & Wochen-Challenge", "<mut>Thema: alle stimmen ab"), "difficulty"));
         inv.setItem(8, Items.tag(Items.of(Material.RED_BED, "<bad><b>Verlassen", "<mut>Zurück zur Lobby"), "leave"));
         if (plugin.games().all().size() > 1)
             inv.setItem(1, Items.tag(Items.of(Material.COMPASS, "<pri><b>Map wählen", "<mut>Andere Partie beitreten", "<mut>oder bei vollen Partien zuschauen"), "maps"));
@@ -897,7 +900,14 @@ public final class Game {
         forced = false;
         state = State.RUNNING;
         startedAt = System.currentTimeMillis();
-        for (ZPlayer z : players.values()) active(z);
+        for (ZPlayer z : players.values()) {
+            active(z);
+            z.frag = plugin.getConfig().getInt("grenades.start", 2);
+        }
+        applyThemeVotes();
+        closestSave = null;
+        bossKiller = null;
+        spawnSecrets();
         resetMap();
         clearLeaderboard();
         Location spawn = map.spawn();
@@ -995,9 +1005,9 @@ public final class Game {
         long secs = (System.currentTimeMillis() - startedAt) / 1000;
         List<String> names = new ArrayList<>();
         for (ZPlayer z : players.values()) names.add(z.name);
-        long old = plugin.stats().recordTime(map.id, round);
+        long old = plugin.stats().recordTime(map.recordId(), round);
         String t = String.format("%d:%02d", secs / 60, secs % 60);
-        if (plugin.stats().tryRecord(map.id, round, secs, String.join(", ", names))) {
+        if (plugin.stats().tryRecord(map.recordId(), round, secs, String.join(", ", names))) {
             broadcast("<acc><b>🏁 NEUER MAP-REKORD!</b> <mut>Runde " + round + " in <txt>" + t
                     + (old > 0 ? " <dim>(vorher " + String.format("%d:%02d", old / 60, old % 60) + ")" : ""));
             playSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f);
@@ -1207,6 +1217,8 @@ public final class Game {
         horde.clear();
         clearDrops();
         clearSupply();
+        clearSecrets();
+        fires.clear();
         countdown = plugin.getConfig().getInt("game.end-delay", 10);
         if (wasRunning) {
             long secs = (System.currentTimeMillis() - startedAt) / 1000;
@@ -1237,7 +1249,7 @@ public final class Game {
             String weeklyLine = null;
             if (weekly && !solo) {
                 Weekly wk = Weekly.current();
-                String key = "weekly." + Weekly.weekKey() + "." + map.id;
+                String key = "weekly." + Weekly.weekKey() + "." + map.recordId();
                 long weekBest = plugin.stats().recordTime(key, 0);
                 if (round > weekBest) {
                     List<String> names = new ArrayList<>();
@@ -1273,8 +1285,12 @@ public final class Game {
                 } else xpInfo.put(z.id, new long[]{xp, up, lvl, 0});
             }
             Map<UUID, List<String>> progressLines = new HashMap<>();
-            for (ZPlayer z : players.values())
-                progressLines.put(z.id, plugin.progress().afterGame(new de.crafterteam.zombies.progress.Progress.GameResult(z, round, win, z == mvp, solo, map.id)));
+            for (ZPlayer z : players.values()) {
+                List<String> pl = new ArrayList<>(plugin.progress().afterGame(new de.crafterteam.zombies.progress.Progress.GameResult(z, round, win, z == mvp, solo, map.id)));
+                long[] xi = xpInfo.get(z.id);
+                if (xi != null && !solo) pl.addAll(plugin.progress().addSeason(z, xi[0]));
+                progressLines.put(z.id, pl);
+            }
             announce(win ? "win" : "lose");
             for (ZPlayer z : players.values()) {
                 Player p = z.player();
@@ -1302,6 +1318,11 @@ public final class Game {
                             + o.headshots + " <mut>✦ · <txt>" + o.revives + " <mut>✚"));
                 }
                 p.sendMessage(Msg.mm("  <dim>(Maus über einen Namen für Details)"));
+                List<String> hl = highlights();
+                if (!hl.isEmpty()) {
+                    p.sendMessage(Msg.mm("  <acc><b>Highlights</b>"));
+                    for (String h : hl) p.sendMessage(Msg.mm("   <acc>" + h));
+                }
                 var b = before.get(z.id);
                 if (b != null) {
                     List<String> rec = new ArrayList<>();
@@ -1394,6 +1415,7 @@ public final class Game {
         horde.clear();
         clearDrops();
         clearSupply();
+        clearSecrets();
         World w = world();
         if (w != null) {
             for (ZMap.Door d : map.doors.values()) for (ZMap.SavedBlock b : d.blocks) b.restore(w);
@@ -1446,6 +1468,8 @@ public final class Game {
                 tickDrops(now);
                 tickSupply(now);
                 tickTraps(now);
+                tickFires(now);
+                tickSecrets(now);
                 if (now % 20 == 0) checkAfk(now);
                 tickLucky(now);
             }
@@ -1519,6 +1543,15 @@ public final class Game {
 
     public void down(ZPlayer z, Player p) {
         if (z.state != ZPlayer.State.ALIVE) return;
+        if (z.totem) {
+            // Schutzengel: sofort wieder auf die Beine
+            z.totem = false;
+            p.setHealth(Math.max(1, maxHealth(p) * 0.6));
+            p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 60, 0.4, 0.8, 0.4, 0.4);
+            p.playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, 0.8f, 1f);
+            broadcast("<ok>👼 Der Schutzengel hat " + Msg.esc(z.name) + " gerettet!");
+            return;
+        }
         z.state = ZPlayer.State.DOWNED;
         z.downs++;
         z.reviveProgress = 0;
@@ -1530,6 +1563,7 @@ public final class Game {
         jump(p, false);
         pose(p, true);
         z.downedLabel = text(p.getLocation().add(0, 1.0, 0), "<blood><b>AM BODEN");
+        plugin.cosmetics().deathEffect(p, p.getLocation());
         broadcast("<blood>" + Msg.esc(z.name) + " liegt am Boden! <mut>Ducke dich neben ihm, um ihn zu beleben.");
         playSound(Sound.ENTITY_PLAYER_HURT_ON_FIRE, 1f);
         horde.retarget();
@@ -1543,6 +1577,11 @@ public final class Game {
         if (z.downedLabel != null) z.downedLabel.remove();
         z.downedLabel = null;
         helper.revives++;
+        long leftTicks = z.downedUntil - Bukkit.getCurrentTick();
+        if (leftTicks >= 0 && (closestSave == null || leftTicks < closestSaveTicks)) {
+            closestSaveTicks = leftTicks;
+            closestSave = helper.name + " rettet " + z.name + " " + String.format("%.1f", leftTicks / 20.0) + " s vor dem Tod";
+        }
         if (p != null) {
             p.removePotionEffect(PotionEffectType.SLOWNESS);
             p.removePotionEffect(PotionEffectType.DARKNESS);
@@ -1708,6 +1747,8 @@ public final class Game {
                 m.setPersistent(false);
                 m.setPose(org.bukkit.entity.Pose.SWIMMING, true);
                 m.setDescription(Msg.mm("<blood>☠ " + Msg.esc(p.getName())));
+                ItemStack hat = plugin.cosmetics().hat(p);
+                if (hat != null) m.getEquipment().setHelmet(hat);
                 tagEntity(m);
             });
         } catch (Throwable t) {
@@ -2459,12 +2500,13 @@ public final class Game {
         if (ThreadLocalRandom.current().nextDouble() >= plugin.getConfig().getDouble("powerups.chance", 0.03)) return;
         List<PowerUp> pool = new ArrayList<>(List.of(PowerUp.INSTAKILL, PowerUp.MAXAMMO, PowerUp.DOUBLEGOLD, PowerUp.CARPENTER));
         if (!bonusGoldUsed && round <= 15) pool.add(PowerUp.BONUSGOLD);
+        if (round >= 4 && ThreadLocalRandom.current().nextInt(3) == 0) pool.add(PowerUp.TOTEM);
         PowerUp type = pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
         if (type == PowerUp.BONUSGOLD) bonusGoldUsed = true;
         dropsThisRound++;
         Location at = l.clone().add(0, 0.9, 0);
         ItemDisplay item = at.getWorld().spawn(at, ItemDisplay.class, e -> {
-            e.setItemStack(Items.model(new ItemStack(Material.GOLD_NUGGET), type.icon));
+            e.setItemStack(type.icon.isEmpty() ? new ItemStack(Material.TOTEM_OF_UNDYING) : Items.model(new ItemStack(Material.GOLD_NUGGET), type.icon));
             e.setBillboard(Display.Billboard.VERTICAL);
             e.setGlowing(true);
             e.setPersistent(false);
@@ -2514,6 +2556,11 @@ public final class Game {
             case BONUSGOLD -> {
                 for (ZPlayer z : players.values()) z.addGold(500);
             }
+            case TOTEM -> {
+                by.totem = true;
+                Player bp = by.player();
+                if (bp != null) Msg.send(bp, "<ok>👼 Schutzengel: <mut>Wenn du das nächste Mal fällst, stehst du von selbst wieder auf.");
+            }
         }
         for (ZPlayer z : players.values()) {
             Player p = z.player();
@@ -2541,8 +2588,19 @@ public final class Game {
         inv.clear();
         for (int i = 0; i < z.slots.length; i++) {
             WeaponSlot ws = z.slots[i];
-            if (ws != null) inv.setItem(i, plugin.combat().weaponItem(ws, i));
-            else if (i == 3 && z.maxSlots() < 3) inv.setItem(i, Items.tag(Items.of(Material.GRAY_DYE, "<dim>Gesperrt", "<mut>Kaufe den Perk <txt>Extrawaffe"), "locked"));
+            if (ws != null) {
+                ItemStack it = plugin.combat().weaponItem(ws, i, p);
+                if (i == 0) {
+                    String g = "<mut>Granaten (Q): <txt>💣 " + z.frag + " <dim>· <txt>🔥 " + z.molotov + " <dim>· <txt>🎯 " + z.decoy
+                            + " <dim>(Shift+Q = Molotow/Köder)";
+                    it.editMeta(m -> {
+                        List<Component> lore = m.lore() == null ? new ArrayList<>() : new ArrayList<>(m.lore());
+                        lore.add(Msg.mm(g).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+                        m.lore(lore);
+                    });
+                }
+                inv.setItem(i, it);
+            } else if (i == 3 && z.maxSlots() < 3) inv.setItem(i, Items.tag(Items.of(Material.GRAY_DYE, "<dim>Gesperrt", "<mut>Kaufe den Perk <txt>Extrawaffe"), "locked"));
             else if (i <= z.maxSlots()) inv.setItem(i, Items.tag(Items.of(Material.LIGHT_GRAY_STAINED_GLASS_PANE, "<mut>Freier Waffenplatz"), "empty"));
         }
         int s = 5;
@@ -2652,6 +2710,295 @@ public final class Game {
     }
 
     // ── Nachrichten ──────────────────────────────────────────────────
+
+    // ── Highlights ───────────────────────────────────────────────────
+    private String closestSave, bossKiller;
+    private long closestSaveTicks;
+
+    void bossKilled(String name, String boss) {
+        bossKiller = name + " erledigt " + boss;
+    }
+
+    private List<String> highlights() {
+        List<String> h = new ArrayList<>();
+        ZPlayer combo = null, head = null;
+        for (ZPlayer z : players.values()) {
+            if (combo == null || z.bestCombo > combo.bestCombo) combo = z;
+            if (head == null || z.headshotKills > head.headshotKills) head = z;
+        }
+        if (combo != null && combo.bestCombo >= 5) h.add("🔥 Längste Kill-Serie: <txt>" + Msg.esc(combo.name) + " <mut>(" + combo.bestCombo + "er)");
+        if (head != null && head.headshotKills >= 5) h.add("✦ Kopfschuss-König: <txt>" + Msg.esc(head.name) + " <mut>(" + head.headshotKills + ")");
+        if (closestSave != null) h.add("✚ Knappste Rettung: <txt>" + Msg.esc(closestSave));
+        if (bossKiller != null) h.add("☠ Boss-Kill: <txt>" + Msg.esc(bossKiller));
+        if (secretsFound >= SECRETS) h.add("🔮 Geheimnis gelüftet!");
+        return h;
+    }
+
+    // ── Granaten ─────────────────────────────────────────────────────
+    public enum Grenade {
+        SPLITTER("Splittergranate", "💣", Material.FIREWORK_STAR), MOLOTOW("Molotow", "🔥", Material.FIRE_CHARGE), KOEDER("Köder", "🎯", Material.ENDER_EYE);
+        public final String display, icon;
+        public final Material item;
+
+        Grenade(String d, String i, Material m) {
+            display = d;
+            icon = i;
+            item = m;
+        }
+    }
+
+    /** Q: Granate werfen (Splitter → Molotow → Köder, je nachdem was man hat). */
+    public void throwGrenade(ZPlayer z, Player p) {
+        if (state != State.RUNNING || !z.alive()) return;
+        Grenade g = z.frag > 0 ? Grenade.SPLITTER : z.molotov > 0 ? Grenade.MOLOTOW : z.decoy > 0 ? Grenade.KOEDER : null;
+        if (p.isSneaking()) g = z.molotov > 0 ? Grenade.MOLOTOW : z.decoy > 0 ? Grenade.KOEDER : g;
+        if (g == null) {
+            p.sendActionBar(Msg.mm("<mut>Keine Granaten. <dim>Kaufen an der Team-Maschine"));
+            return;
+        }
+        long now = Bukkit.getCurrentTick();
+        if (now - z.lastThrow < 20) return;
+        z.lastThrow = now;
+        switch (g) {
+            case SPLITTER -> z.frag--;
+            case MOLOTOW -> z.molotov--;
+            case KOEDER -> z.decoy--;
+        }
+        final Grenade type = g;
+        org.bukkit.entity.Snowball sb = p.launchProjectile(org.bukkit.entity.Snowball.class, p.getLocation().getDirection().multiply(1.25));
+        sb.setItem(new ItemStack(type.item));
+        sb.getPersistentDataContainer().set(new org.bukkit.NamespacedKey(plugin, "grenade"), org.bukkit.persistence.PersistentDataType.STRING, type.name());
+        tagEntity(sb);
+        p.playSound(p.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 1f, 0.6f);
+        renderInventory(z);
+    }
+
+    /** Granate gelandet (vom Listener). */
+    public void grenadeHit(Player thrower, String typeName, Location at) {
+        Grenade g;
+        try {
+            g = Grenade.valueOf(typeName);
+        } catch (IllegalArgumentException ex) {
+            return;
+        }
+        World w = at.getWorld();
+        switch (g) {
+            case SPLITTER -> explodeAt(thrower, at, 4.5, 35 + round * 4.0, true);
+            case MOLOTOW -> {
+                w.playSound(at, Sound.BLOCK_GLASS_BREAK, 1f, 0.8f);
+                fires.add(new FireZone(at.clone(), Bukkit.getCurrentTick() + 120, thrower == null ? null : thrower.getUniqueId()));
+            }
+            case KOEDER -> {
+                horde.decoy(at.clone(), Bukkit.getCurrentTick() + 120);
+                TextDisplay t = text(at.clone().add(0, 1.2, 0), "<acc><b>🎯 KÖDER");
+                w.playSound(at, Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.6f);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    t.remove();
+                    if (state == State.RUNNING) explodeAt(thrower, at, 4, 25 + round * 3.0, true);
+                }, 120L);
+            }
+        }
+    }
+
+    private void explodeAt(Player by, Location at, double r, double dmg, boolean fx) {
+        World w = at.getWorld();
+        if (fx) {
+            w.spawnParticle(Particle.EXPLOSION, at, 3, 0.5, 0.3, 0.5);
+            w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1f);
+        }
+        for (Entity en : w.getNearbyEntities(at, r, r, r)) {
+            if (!(en instanceof LivingEntity le) || horde.get(le) == null || le.isDead()) continue;
+            double d = le.getLocation().distance(at);
+            double amount = dmg * Math.max(0.25, 1 - d / r) * (horde.get(le).type.boss ? 0.25 : 1);
+            hurtMob(by, le, amount);
+        }
+    }
+
+    private void hurtMob(Player by, LivingEntity le, double amount) {
+        le.setNoDamageTicks(0);
+        plugin.combat().gunDamage(true);
+        try {
+            if (by != null && by.isOnline() && by.getWorld() == le.getWorld()) le.damage(amount, by);
+            else le.damage(amount);
+        } finally {
+            plugin.combat().gunDamage(false);
+        }
+    }
+
+    private record FireZone(Location at, long until, UUID owner) {
+    }
+
+    private final List<FireZone> fires = new ArrayList<>();
+
+    private void tickFires(long now) {
+        if (fires.isEmpty() || now % 10 != 0) return;
+        fires.removeIf(f -> now >= f.until);
+        for (FireZone f : fires) {
+            World w = f.at.getWorld();
+            w.spawnParticle(Particle.FLAME, f.at, 25, 1.6, 0.2, 1.6, 0.01);
+            w.spawnParticle(Particle.LARGE_SMOKE, f.at, 4, 1.4, 0.3, 1.4, 0.01);
+            Player owner = f.owner == null ? null : Bukkit.getPlayer(f.owner);
+            for (Entity en : w.getNearbyEntities(f.at, 3.2, 2, 3.2)) {
+                if (!(en instanceof LivingEntity le) || horde.get(le) == null || le.isDead()) continue;
+                le.setFireTicks(60);
+                hurtMob(owner, le, (6 + round) * (horde.get(le).type.boss ? 0.3 : 1));
+            }
+        }
+    }
+
+    // ── Geheimnis (versteckte Artefakte) ─────────────────────────────
+    private static final int SECRETS = 3;
+    private final List<org.bukkit.entity.ItemDisplay> secrets = new ArrayList<>();
+    private int secretsFound;
+
+    private void spawnSecrets() {
+        clearSecrets();
+        secretsFound = 0;
+        if (!plugin.getConfig().getBoolean("secrets.enabled", true) || solo && !plugin.getConfig().getBoolean("secrets.solo", true)) return;
+        World w = world();
+        List<Location> spots = new ArrayList<>();
+        for (ZMap.Window win : map.windows.values()) {
+            if (win.inside == null || win.room == null || win.room.equals(map.startRoom)) continue;
+            spots.add(Loc.parse(w, win.inside));
+        }
+        for (ZMap.Shop sh : map.shops.values()) if (sh.room != null && !sh.room.equals(map.startRoom)) spots.add(sh.loc(w).add(0.5, 0, 1.5));
+        java.util.Collections.shuffle(spots);
+        for (int i = 0; i < Math.min(SECRETS, spots.size()); i++) {
+            Location l = spots.get(i).clone().add(ThreadLocalRandom.current().nextDouble(-1, 1), 0.15, ThreadLocalRandom.current().nextDouble(-1, 1));
+            Block b = l.getBlock();
+            if (b.getType().isSolid()) l = spots.get(i).clone().add(0, 0.15, 0);
+            final Location at = l;
+            secrets.add(w.spawn(at, org.bukkit.entity.ItemDisplay.class, d -> {
+                d.setItemStack(new ItemStack(Material.AMETHYST_CLUSTER));
+                d.setTransformation(new Transformation(new Vector3f(0, 0.15f, 0), new AxisAngle4f(), new Vector3f(0.35f), new AxisAngle4f()));
+                d.setViewRange(0.25f);
+                d.setPersistent(false);
+                tagEntity(d);
+            }));
+        }
+    }
+
+    private void tickSecrets(long now) {
+        if (secrets.isEmpty() || now % 5 != 0) return;
+        for (var it = secrets.iterator(); it.hasNext(); ) {
+            var d = it.next();
+            if (!d.isValid()) {
+                it.remove();
+                continue;
+            }
+            if (now % 60 == 0) d.getWorld().spawnParticle(Particle.WITCH, d.getLocation().add(0, 0.3, 0), 1, 0.1, 0.1, 0.1, 0);
+            for (ZPlayer z : alivePlayers()) {
+                Player p = z.player();
+                if (p == null || p.getWorld() != d.getWorld() || p.getLocation().distanceSquared(d.getLocation()) > 1.8) continue;
+                d.remove();
+                it.remove();
+                secretsFound++;
+                p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 1.4f);
+                broadcast("<light_purple>🔮 " + Msg.esc(p.getName()) + " hat ein Artefakt gefunden! <dim>(" + secretsFound + "/" + SECRETS + ")");
+                if (secretsFound >= SECRETS) secretReward(z, p);
+                break;
+            }
+        }
+    }
+
+    private void secretReward(ZPlayer z, Player p) {
+        z.secret = true;
+        for (ZPlayer o : players.values()) o.addGold(1000);
+        Weapon wonder = Weapon.get("strahlenkanone");
+        if (wonder != null) giveWeapon(z, p, wonder, 0);
+        broadcast("<gradient:#B45CFF:#7CFF9B><b>🔮 GEHEIMNIS GELÜFTET!</b></gradient> <mut>+1.000 Gold für alle, "
+                + Msg.esc(p.getName()) + " erhält die Strahlenkanone!");
+        playSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f);
+        world().strikeLightningEffect(p.getLocation());
+    }
+
+    private void clearSecrets() {
+        for (var d : secrets) d.remove();
+        secrets.clear();
+    }
+
+    // ── Themen-Abstimmung ────────────────────────────────────────────
+    private final Map<UUID, String> themeVotes = new HashMap<>();
+
+    // ── Admin-Werkzeuge ──────────────────────────────────────────────
+    public static final Set<UUID> GOD = new HashSet<>();
+
+    /** Aktuelle Runde sofort beenden. */
+    public void adminSkip() {
+        if (state != State.RUNNING) return;
+        horde.clear();
+        roundCleared();
+    }
+
+    /** Zu Runde n springen (nächste Runde = n). */
+    public void adminRound(int n) {
+        if (state != State.RUNNING) return;
+        horde.clear();
+        round = Math.max(0, n - 1);
+        nextRoundAt = Bukkit.getCurrentTick() + 40;
+        broadcast("<acc>⚙ Admin: weiter mit Runde " + n);
+    }
+
+    public void adminPower() {
+        if (power) return;
+        power = true;
+        horde.powerOn();
+        broadcast("<acc>⚙ Admin: Strom eingeschaltet.");
+    }
+
+    public int adminSpawn(String mob, Location at, int n) {
+        int c = 0;
+        for (int i = 0; i < n; i++) if (horde.summon(mob, at.clone().add(randomOffset(1.5))) != null) c++;
+        return c;
+    }
+
+    /** Darf Schwierigkeit/Challenge festlegen: erster Spieler oder zombies.difficulty. */
+    public boolean chooser(Player p) {
+        if (p.hasPermission("zombies.difficulty")) return true;
+        var it = players.values().iterator();
+        return it.hasNext() && it.next().id.equals(p.getUniqueId());
+    }
+
+    public void voteTheme(Player p, Theme t) {
+        themeVotes.put(p.getUniqueId(), t.id);
+        broadcast("<mut>" + Msg.esc(p.getName()) + " stimmt für <txt>" + Msg.esc(t.name) + " <dim>(" + votesFor(t.id) + " Stimmen)");
+    }
+
+    public int votesFor(String themeId) {
+        int n = 0;
+        for (String v : themeVotes.values()) if (v.equals(themeId)) n++;
+        return n;
+    }
+
+    private void applyThemeVotes() {
+        if (themeVotes.isEmpty()) return;
+        Map<String, Integer> c = new HashMap<>();
+        for (Map.Entry<UUID, String> e : themeVotes.entrySet()) if (players.containsKey(e.getKey())) c.merge(e.getValue(), 1, Integer::sum);
+        String best = null;
+        int bc = 0;
+        for (var e : c.entrySet()) if (e.getValue() > bc || e.getValue() == bc && e.getKey().equals(theme.id)) {
+            best = e.getKey();
+            bc = e.getValue();
+        }
+        Theme t = best == null ? null : plugin.content().theme(best);
+        if (t != null && t != theme) {
+            theme = t;
+            broadcast("<mut>Abstimmung: Thema <txt>" + Msg.esc(t.name) + " <dim>(" + bc + " Stimmen)");
+        }
+    }
+
+    // ── Schnellchat ──────────────────────────────────────────────────
+    public void quickChat(Player p, String text, String icon) {
+        ZPlayer z = zp(p);
+        if (z == null) return;
+        long now = Bukkit.getCurrentTick();
+        if (now - z.lastQuick < 30) return;
+        z.lastQuick = now;
+        broadcast("<acc>" + icon + " <txt>" + Msg.esc(p.getName()) + "<mut>: " + text);
+        TextDisplay t = text(p.getLocation().add(0, 2.4, 0), "<acc><b>" + icon + " " + text);
+        Bukkit.getScheduler().runTaskLater(plugin, t::remove, 60L);
+        playSound(Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f);
+    }
 
     /** MVP-Wertung. */
     static double score(ZPlayer z) {

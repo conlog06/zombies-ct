@@ -133,6 +133,69 @@ public final class ZombiesCommand implements TabExecutor {
                             + Msg.esc(plugin.stats().recordTeam(key, 0)) : "<dim>noch kein Eintrag")));
                 }
             }
+            case "saison", "season", "pass" -> {
+                if (p == null) return true;
+                var pr = plugin.progress();
+                int tier = pr.tier(p.getUniqueId());
+                long xp = pr.seasonXp(p.getUniqueId());
+                long in = xp % pr.tierXp();
+                s.sendMessage(Msg.mm("<dim>────── <light_purple><b>🎟 Saison " + de.crafterteam.zombies.progress.Progress.season() + "</b> <dim>──────"));
+                s.sendMessage(Msg.mm(" <mut>Stufe <txt><b>" + tier + "</b><dim>/" + pr.maxTier() + " "
+                        + (tier >= pr.maxTier() ? "<ok>✔ Abgeschlossen" : Msg.bar(in, pr.tierXp(), 14, "light_purple", "dim") + " <dim>" + in + "/" + pr.tierXp() + " XP")));
+                StringBuilder b = new StringBuilder(" ");
+                for (int t : new int[]{5, 10, 15, 20, 25, pr.maxTier()})
+                    b.append(t <= tier ? "<ok>✔ " : "<dim>○ ").append(t).append(": <mut>").append(pr.reward(t)).append("<dim> · ");
+                s.sendMessage(Msg.mm(b.toString()));
+                s.sendMessage(Msg.mm(" <dim>XP aus jeder Partie zählt auch für die Saison. Jede Stufe gibt Coins, neue Saison am Monatsersten."));
+            }
+            case "admin" -> {
+                if (!s.hasPermission("zombies.admin")) {
+                    Msg.send(s, "<bad>Keine Rechte.");
+                    return true;
+                }
+                if (p == null) return true;
+                Game g = plugin.games().get(p);
+                if (g == null) g = plugin.games().spectating(p);
+                String act = a.length > 1 ? a[1].toLowerCase() : "";
+                switch (act) {
+                    case "god" -> {
+                        boolean on = Game.GOD.add(p.getUniqueId()) || !Game.GOD.remove(p.getUniqueId());
+                        Msg.send(p, on ? "<ok>God-Mode an." : "<mut>God-Mode aus.");
+                    }
+                    case "skip" -> {
+                        if (g != null) g.adminSkip();
+                    }
+                    case "round" -> {
+                        if (g != null && a.length > 2) g.adminRound(Integer.parseInt(a[2]));
+                    }
+                    case "power" -> {
+                        if (g != null) g.adminPower();
+                    }
+                    case "spawn" -> {
+                        if (g == null || a.length < 3) {
+                            Msg.send(p, "<mut>/zb admin spawn <gegner> [anzahl]");
+                            return true;
+                        }
+                        int n = a.length > 3 ? Integer.parseInt(a[3]) : 1;
+                        Msg.send(p, "<ok>" + g.adminSpawn(a[2].toLowerCase(), p.getLocation(), n) + " gespawnt.");
+                    }
+                    case "debug" -> {
+                        if (g == null) return true;
+                        p.performCommand("zsetup select " + g.map.id);
+                        p.performCommand("zsetup show");
+                    }
+                    default -> {
+                        Msg.send(p, "<txt><b>Admin-Werkzeuge</b>");
+                        s.sendMessage(Msg.mm(" <pri>/zb admin god <dim>– <mut>unverwundbar"));
+                        s.sendMessage(Msg.mm(" <pri>/zb admin skip <dim>– <mut>Runde sofort beenden"));
+                        s.sendMessage(Msg.mm(" <pri>/zb admin round <n> <dim>– <mut>zu Runde n springen"));
+                        s.sendMessage(Msg.mm(" <pri>/zb admin spawn <gegner> [n] <dim>– <mut>Gegner beschwören"));
+                        s.sendMessage(Msg.mm(" <pri>/zb admin power <dim>– <mut>Strom an"));
+                        s.sendMessage(Msg.mm(" <pri>/zb admin debug <dim>– <mut>Fenster, Türen & Shops anzeigen (30 s)"));
+                        s.sendMessage(Msg.mm(" <pri>/zsetup editor <dim>– <mut>Map-Editor-Werkzeuge"));
+                    }
+                }
+            }
             case "rekorde", "records", "bestzeiten" -> {
                 s.sendMessage(Msg.mm("<dim>────── <acc><b>🏁 Map-Rekorde</b> <dim>(Teamzeit bis Runde) ──────"));
                 for (Game g : plugin.games().all()) {
@@ -284,7 +347,9 @@ public final class ZombiesCommand implements TabExecutor {
                 s.sendMessage(Msg.mm(" <pri>/solo <dim>– <mut>Solo-Übung (eigene Statistik)"));
                 s.sendMessage(Msg.mm(" <pri>/folgen <spieler> <dim>– <mut>als Toter/Zuschauer zu Mitspielern"));
                 s.sendMessage(Msg.mm(" <pri>/rekorde <dim>– <mut>schnellste Teams pro Map (Runde 10/20/30)"));
-                s.sendMessage(Msg.mm(" <pri>/erfolge /aufgaben /woche /prestige <dim>– <mut>Fortschritt & Herausforderungen"));
+                s.sendMessage(Msg.mm(" <pri>/erfolge /aufgaben /woche /saison /prestige <dim>– <mut>Fortschritt & Herausforderungen"));
+                s.sendMessage(Msg.mm(" <dim>Im Spiel: Q = Granate · Shift+F = Schnellchat · F = Markieren"));
+                if (s.hasPermission("zombies.admin")) s.sendMessage(Msg.mm(" <pri>/zb admin <dim>– <mut>Admin-Werkzeuge"));
                 s.sendMessage(Msg.mm(" <pri>/kosmetik <dim>– <mut>Kill-Effekte & Schuss-Spuren"));
                 s.sendMessage(Msg.mm(" <dim>Kurzbefehle: /stats /leave /maps /solo /kosmetik /rang – ohne /zb"));
                 s.sendMessage(Msg.mm(" <pri>/zombies stats [spieler] <dim>– <mut>Statistiken"));
@@ -315,7 +380,7 @@ public final class ZombiesCommand implements TabExecutor {
             return List.of();
         }
         if (a.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate", "solo", "kosmetik", "tp", "rekorde", "erfolge", "aufgaben", "prestige", "woche"));
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "list", "stats", "rang", "maps", "spectate", "solo", "kosmetik", "tp", "rekorde", "erfolge", "aufgaben", "prestige", "woche", "saison"));
             if (s.hasPermission("zombies.start")) subs.add("start");
             if (s.hasPermission("zombies.admin")) subs.addAll(List.of("stop", "gold"));
             return subs.stream().filter(x -> x.startsWith(a[0].toLowerCase())).toList();

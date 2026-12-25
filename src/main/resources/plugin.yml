@@ -48,6 +48,9 @@ commands:
   woche:
     description: Wöchentliche Herausforderung
     aliases: [weekly, challenge]
+  saison:
+    description: Saison-Pass
+    aliases: [season, pass]
   rekorde:
     description: Map-Rekorde (schnellste Teams)
     aliases: [bestzeiten]

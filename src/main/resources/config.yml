@@ -133,6 +133,9 @@ prices:
   dragon: 3000
   upgrade: 2500
   trap: 1000
+  # Nahkampf-Upgrades an der Team-Maschine
+  melee-machete: 1000
+  melee-kettensaege: 2500
   dragon-increase: 1000
 
 powerups:
@@ -329,3 +332,39 @@ announcer:
   enabled: true
   chat: true
   sounds: {}
+
+# Granaten: Q = werfen (Splitter), Shift+Q = Molotow/Köder. Kaufen an der Team-Maschine.
+grenades:
+  start: 2
+  price-splitter: 600
+  price-molotow: 700
+  price-koeder: 500
+
+# Elite-Gegner: seltene, leuchtende Gegner mit mehr Leben und Bonus-Gold
+elite:
+  from-round: 5
+  chance: 0.03
+  max-per-round: 1
+  health: 4
+  gold: 200
+
+# Geheimnis: 3 versteckte Artefakte pro Partie (kleine Amethyst-Kristalle) – alle gefunden = Strahlenkanone + Gold
+secrets:
+  enabled: true
+  solo: true
+
+# Saison-Pass: XP aus Partien zählt monatlich; jede Stufe (xp-per-tier) gibt Coins, Stufe 10/20/30 exklusive Kosmetik
+season:
+  enabled: true
+  xp-per-tier: 400
+  tiers: 30
+
+# Statistik-Webseite: http://<server-ip>:<port>/  (JSON: /api/stats) – Port in der Firewall freigeben
+web:
+  enabled: true
+  port: 8165
+  title: CrafterTeam Zombies
+  top: 25
+
+# Mehrere Partien pro Map gleichzeitig (Welt wird kopiert: <welt>_2, <welt>_3 …), z. B. einkaufszentrum: 2
+instances: {}

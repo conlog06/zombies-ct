@@ -22,6 +22,9 @@ public record Weapon(String id, String name, Material material, Special special,
 
     static {
         reg(new Weapon("messer", "Kampfmesser", Material.IRON_SWORD, Special.MELEE, 6, 0, 0, 10, 0, 10, 1, 0, 3, 1, 1));
+        // Nahkampf-Upgrades (Team-Maschine)
+        reg(new Weapon("machete", "Machete", Material.IRON_SWORD, Special.MELEE, 11, 0, 0, 10, 0, 10, 1, 0, 3.3, 2, 1));
+        reg(new Weapon("kettensaege", "Kettensäge", Material.NETHERITE_AXE, Special.MELEE, 15, 0, 0, 5, 0, 10, 1, 0, 3.5, 3, 1));
         reg(new Weapon("pistole", "Pistole", Material.WOODEN_HOE, Special.NONE, 6, 10, 300, 10, 30, 10, 1, 0, 40, 1, 1));
         reg(new Weapon("sturmgewehr", "Sturmgewehr", Material.STONE_HOE, Special.NONE, 6, 32, 288, 4, 30, 7, 1, 0.02, 45, 1, 1));
         reg(new Weapon("schrotflinte", "Schrotflinte", Material.IRON_HOE, Special.NONE, 4.5, 5, 65, 28, 30, 8, 10, 0.11, 16, 1, 1));

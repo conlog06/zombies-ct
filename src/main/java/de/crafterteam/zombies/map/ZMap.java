@@ -27,6 +27,12 @@ public final class ZMap {
 
     public final String id;
     public String display, theme, world;
+    /** Kopie einer anderen Map (mehrere Partien pro Map) – Rekorde laufen auf der Original-ID. */
+    public String instanceOf;
+
+    public String recordId() {
+        return instanceOf != null ? instanceOf : id;
+    }
     public String spawn;
     public String startRoom = "start";
     public int maxRounds = 0;              // 0 = vom Thema
@@ -228,8 +234,13 @@ public final class ZMap {
     // ── Laden / Speichern ────────────────────────────────────────────
 
     public static ZMap load(File file) {
+        return load(file, file.getName().replace(".yml", ""));
+    }
+
+    /** Laden unter anderer ID (z. B. weitere Partie derselben Map). */
+    public static ZMap load(File file, String id) {
         YamlConfiguration y = YamlConfiguration.loadConfiguration(file);
-        ZMap m = new ZMap(file.getName().replace(".yml", ""));
+        ZMap m = new ZMap(id);
         m.display = y.getString("display", m.id);
         m.theme = y.getString("theme", "totenstadt");
         m.world = y.getString("world", "world");

@@ -45,6 +45,11 @@ public final class SetupCommand implements TabExecutor, Listener {
         this.plugin = plugin;
     }
 
+    /** Gewählte Map eines Spielers (für den Editor). */
+    public String selected(Player p) {
+        return selected.get(p.getUniqueId());
+    }
+
     private ZMap map(Player p) {
         ZMap m = plugin.maps().get(selected.get(p.getUniqueId()));
         if (m == null) Msg.send(p, "<bad>Keine Map gewählt. <mut>/zsetup select <map> oder /zsetup create <map> <thema>");
@@ -79,6 +84,7 @@ public final class SetupCommand implements TabExecutor, Listener {
             return true;
         }
         switch (a[0].toLowerCase()) {
+            case "editor" -> plugin.editor().give(p);
             case "wand" -> {
                 p.getInventory().addItem(Items.tag(Items.of(Material.BLAZE_ROD, "<acc><b>Zombies-Auswahl",
                         "<mut>Linksklick: Pos1", "<mut>Rechtsklick: Pos2"), "wand"));
@@ -347,7 +353,7 @@ public final class SetupCommand implements TabExecutor, Listener {
                     p.sendMessage(Msg.mm(" <mut>weapon <waffe> <preis> <dim>(" + String.join(", ", Weapon.all().stream().map(Weapon::id).toList()) + ")"));
                     p.sendMessage(Msg.mm(" <mut>armor <leather|gold|iron|diamond>_<upper|lower> <preis>"));
                     p.sendMessage(Msg.mm(" <mut>perk <perk> <preis> <dim>(" + String.join(", ", Arrays.stream(Perk.values()).map(x -> x.name().toLowerCase()).toList()) + ")"));
-                    p.sendMessage(Msg.mm(" <mut>power <dim>(auf einen Hebel schauen)<mut>, ultimate <preis>, team, lucky <preis>"));
+                    p.sendMessage(Msg.mm(" <mut>power <dim>(auf einen Hebel schauen)<mut>, ultimate <preis>, team, lucky <preis>, upgrade <preis>, trap <strom|feuer> <preis>"));
                     return true;
                 }
                 ZMap.ShopType type;
@@ -364,7 +370,7 @@ public final class SetupCommand implements TabExecutor, Listener {
                 }
                 ZMap.Shop s = new ZMap.Shop(m.nextId(m.shops, "shop"));
                 s.type = type;
-                boolean needsArg = type == ZMap.ShopType.WEAPON || type == ZMap.ShopType.ARMOR || type == ZMap.ShopType.PERK;
+                boolean needsArg = type == ZMap.ShopType.WEAPON || type == ZMap.ShopType.ARMOR || type == ZMap.ShopType.PERK || type == ZMap.ShopType.TRAP;
                 s.arg = needsArg && a.length > 2 ? a[2].toLowerCase() : "";
                 int priceIdx = needsArg ? 3 : 2;
                 s.price = a.length > priceIdx ? parse(a[priceIdx], 0) : defaultPrice(type);

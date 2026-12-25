@@ -63,7 +63,7 @@ public final class Horde {
         boolean entered, shield;
         int breakProgress;
         long spawned, lastNear, nextPath, climbAt;
-        boolean glowing;
+        boolean glowing, elite;
         final Map<String, Long> next = new HashMap<>();
 
         ZMob(LivingEntity entity, MobType type) {
@@ -129,6 +129,7 @@ public final class Horde {
 
     public void startRound(int round) {
         this.round = round;
+        elitesThisRound = 0;
         cacheConfig();
         queue.clear();
         List<String> normal = new ArrayList<>();
@@ -346,7 +347,41 @@ public final class Horde {
         m.spawned = m.lastNear = Bukkit.getCurrentTick();
         m.shield = t.has("pumpkin-shield");
         mobs.put(le.getUniqueId(), m);
+        maybeElite(m);
         return m;
+    }
+
+    // ── Elite-Gegner ─────────────────────────────────────────────────
+    private int elitesThisRound;
+
+    private void maybeElite(ZMob m) {
+        if (m.type.boss || round < plugin.getConfig().getInt("elite.from-round", 5) || elitesThisRound >= plugin.getConfig().getInt("elite.max-per-round", 1)) return;
+        if (ThreadLocalRandom.current().nextDouble() >= plugin.getConfig().getDouble("elite.chance", 0.03)) return;
+        elitesThisRound++;
+        m.elite = true;
+        LivingEntity le = m.entity;
+        AttributeInstance a = le.getAttribute(Attribute.MAX_HEALTH);
+        if (a != null) {
+            a.setBaseValue(a.getBaseValue() * plugin.getConfig().getDouble("elite.health", 4));
+            le.setHealth(a.getValue());
+        }
+        AttributeInstance sc = le.getAttribute(Attribute.SCALE);
+        if (sc != null) sc.setBaseValue(sc.getBaseValue() * 1.2);
+        AttributeInstance sp = le.getAttribute(Attribute.MOVEMENT_SPEED);
+        if (sp != null) sp.setBaseValue(sp.getBaseValue() * 1.15);
+        le.setGlowing(true);
+        updateName(m);
+        game.broadcast("<gold>★ Ein <b>Elite-" + Msg.esc(m.type.name) + "</b> ist aufgetaucht! <mut>Bonus-Gold für den Kill.");
+        le.getWorld().playSound(le.getLocation(), Sound.ENTITY_EVOKER_PREPARE_SUMMON, 1.2f, 0.8f);
+    }
+
+    // ── Köder ────────────────────────────────────────────────────────
+    private Location decoy;
+    private long decoyUntil;
+
+    public void decoy(Location at, long until) {
+        decoy = at;
+        decoyUntil = until;
     }
 
     private void equip(LivingEntity le, MobType t) {
@@ -392,7 +427,8 @@ public final class Horde {
 
     public void updateName(ZMob m) {
         AttributeInstance a = m.entity.getAttribute(Attribute.MAX_HEALTH);
-        m.entity.customName(name(m.type, Math.max(0, m.entity.getHealth()), a == null ? 20 : a.getValue()));
+        var n = name(m.type, Math.max(0, m.entity.getHealth()), a == null ? 20 : a.getValue());
+        m.entity.customName(m.elite ? Msg.mm("<gold><b>★ Elite</b> ").append(n) : n);
     }
 
     // ── KI ───────────────────────────────────────────────────────────
@@ -441,6 +477,15 @@ public final class Horde {
         // drinnen: nächsten lebenden Spieler jagen – Ziel nur alle 4 Ticks neu suchen (versetzt pro Gegner)
         if (((now + e.getEntityId()) & 3) != 0) {
             if (((now + e.getEntityId()) & 1) == 0) abilities(m, mob, alive, now);
+            return;
+        }
+        if (decoy != null && now < decoyUntil && decoy.getWorld() == e.getWorld() && e.getLocation().distanceSquared(decoy) < 22 * 22 && !m.type.boss) {
+            // Köder: alle Gegner in der Nähe laufen hin
+            mob.setTarget(null);
+            if (now >= m.nextPath) {
+                m.nextPath = now + 10;
+                mob.getPathfinder().moveTo(decoy, 1.25);
+            }
             return;
         }
         ZPlayer target = nearest(e.getLocation(), alive);
@@ -774,6 +819,13 @@ public final class Horde {
             w.spawnParticle(Particle.BLOCK, l.clone().add(0, e.getHeight() * 0.6, 0), 18, 0.25, 0.35, 0.25, Material.REDSTONE_BLOCK.createBlockData());
         if (killer != null) {
             ZPlayer z = game.zp(killer);
+            if (z != null && m.elite) {
+                int bonus = (int) Math.round(plugin.getConfig().getInt("elite.gold", 200) * game.goldMultiplier());
+                z.addGold(bonus);
+                game.broadcast("<gold>★ " + Msg.esc(killer.getName()) + " hat den Elite-Gegner erledigt! <g>+" + bonus + " Gold");
+                w.spawnParticle(Particle.TOTEM_OF_UNDYING, l.clone().add(0, 1, 0), 40, 0.4, 0.6, 0.4, 0.3);
+            }
+            if (z != null && m.type.boss) game.bossKilled(killer.getName(), m.type.name);
             if (z != null) {
                 z.kills++;
                 plugin.cosmetics().killEffect(killer, l);

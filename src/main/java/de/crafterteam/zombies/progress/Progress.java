@@ -54,6 +54,7 @@ public final class Progress {
                     (e, r) -> r != null && r.round >= 10 && r.z.downs == 0),
             new Achievement("headkills_30", "Präzision", "30 Kopfschuss-Kills in einer Partie", 300, (e, r) -> r != null && r.z.headshotKills >= 30),
             new Achievement("combo_10", "Kettenreaktion", "10er Kill-Serie", 250, (e, r) -> r != null && r.z.bestCombo >= 10),
+            new Achievement("geheimnis", "Geheimniskrämer", "Finde alle Artefakte einer Partie", 500, (e, r) -> r != null && r.z.secret),
             new Achievement("level_10", "Aufsteiger", "Erreiche Level 10", 300, (e, r) -> e.level() >= 10),
             new Achievement("level_25", "Profi", "Erreiche Level 25", 750, (e, r) -> e.level() >= 25));
 
@@ -148,6 +149,63 @@ public final class Progress {
             }
         }
         if (coins > 0) plugin.lobbyBridge().addCoins(id, r.z().name, coins);
+        return out;
+    }
+
+    // ── Saison-Pass ──────────────────────────────────────────────────
+
+    public static String season() {
+        var d = LocalDate.now(ZoneId.of("Europe/Berlin"));
+        return d.getYear() + "-" + String.format("%02d", d.getMonthValue());
+    }
+
+    public int tierXp() {
+        return plugin.getConfig().getInt("season.xp-per-tier", 400);
+    }
+
+    public int maxTier() {
+        return plugin.getConfig().getInt("season.tiers", 30);
+    }
+
+    public long seasonXp(UUID id) {
+        return y().getLong(id + ".season." + season());
+    }
+
+    public int tier(UUID id) {
+        return (int) Math.min(maxTier(), seasonXp(id) / tierXp());
+    }
+
+    /** Belohnung einer Stufe (Text). */
+    public String reward(int tier) {
+        if (tier == 10) return "Kill-Effekt „Saison-Krone“";
+        if (tier == 20) return "Schuss-Spur „Saison-Funken“";
+        if (tier == maxTier()) return "Waffen-Skin „Saison-Neon“ + 1.000 Coins";
+        return (tier % 5 == 0 ? 150 : 50) + " Coins";
+    }
+
+    /** Saison-XP gutschreiben und neue Stufen belohnen. */
+    public List<String> addSeason(ZPlayer z, long xp) {
+        List<String> out = new ArrayList<>();
+        if (!plugin.getConfig().getBoolean("season.enabled", true) || xp <= 0) return out;
+        UUID id = z.id;
+        int before = tier(id);
+        y().set(id + ".season." + season(), seasonXp(id) + xp);
+        // alte Saisons entfernen
+        var sec = y().getConfigurationSection(id + ".season");
+        if (sec != null) for (String k : sec.getKeys(false)) if (!k.equals(season())) y().set(id + ".season." + k, null);
+        int after = tier(id);
+        int coins = 0;
+        for (int t = before + 1; t <= after; t++) {
+            var cos = plugin.cosmetics();
+            if (t == 10) cos.grant(id, de.crafterteam.zombies.cosmetic.Cosmetics.Cosmetic.SAISONKRONE);
+            else if (t == 20) cos.grant(id, de.crafterteam.zombies.cosmetic.Cosmetics.Cosmetic.SAISONFUNKEN);
+            else if (t == maxTier()) {
+                cos.grant(id, de.crafterteam.zombies.cosmetic.Cosmetics.Cosmetic.SAISON);
+                coins += 1000;
+            } else coins += t % 5 == 0 ? 150 : 50;
+            out.add("<light_purple>🎟 Saison-Stufe " + t + "! <txt>" + reward(t));
+        }
+        if (coins > 0) plugin.lobbyBridge().addCoins(id, z.name, coins);
         return out;
     }
 

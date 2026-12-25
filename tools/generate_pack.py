@@ -100,6 +100,31 @@ def knife(ult=False):
     return outline(im)
 
 
+def machete(ult=False):
+    im = img(); d = ImageDraw.Draw(im)
+    blade = (190, 195, 200, 255) if not ult else (150, 255, 170, 255)
+    for i in range(10):
+        d.line((5 + i, 10 - i, 6 + i, 11 - i), fill=blade)
+        d.point((7 + i, 11 - i), fill=shade(blade, 0.75))
+    d.line((3, 11, 6, 14), fill=(50, 50, 55, 255))
+    d.line((1, 14, 4, 11), fill=(40, 90, 50, 255))
+    d.line((0, 15, 3, 12), fill=(30, 70, 40, 255))
+    return outline(im)
+
+
+def chainsaw(ult=False):
+    im = img(); d = ImageDraw.Draw(im)
+    body = (220, 120, 30, 255) if not ult else (60, 200, 100, 255)
+    d.rectangle((1, 8, 7, 13), fill=body)
+    d.rectangle((2, 6, 5, 8), fill=(50, 50, 55, 255))
+    d.rectangle((7, 9, 15, 11), fill=(170, 175, 180, 255))
+    for x in range(7, 16, 2):
+        d.point((x, 8), fill=(80, 80, 85, 255))
+        d.point((x + 1, 12), fill=(80, 80, 85, 255))
+    d.point((15, 10), fill=(120, 120, 125, 255))
+    return outline(im)
+
+
 def rocket(ult=False):
     im = img(); d = ImageDraw.Draw(im)
     tube = (85, 110, 70, 255) if not ult else (110, 150, 90, 255)
@@ -176,6 +201,8 @@ WEAPONS = {
     "goldgraeber": lambda u: gun((200, 160, 40, 255), (255, 240, 150, 255), barrel_len=7, ult=u),
     "schockfaust": lambda u: puncher(u),
     "strahlenkanone": lambda u: zapper(u),
+    "machete": lambda u: machete(u),
+    "kettensaege": lambda u: chainsaw(u),
 }
 
 GUN_DISPLAY = {
@@ -655,12 +682,25 @@ GUN3D_DISPLAY = {
 ULT_TINT = {"accent": (90, 240, 120, 255), "glow": (120, 255, 150, 255)}
 
 
-def add_gun3d(name, spec, ult):
+# Waffen-Skins (Kosmetik): eigene Farbvarianten jedes 3D-Modells
+SKINS = {
+    "gold": {"metal": (235, 195, 70, 255), "dark": (150, 105, 25, 255), "body": (215, 170, 45, 255), "body2": (185, 140, 35, 255),
+             "grip": (110, 70, 25, 255), "accent": (255, 240, 160, 255)},
+    "neon": {"metal": (40, 40, 52, 255), "dark": (18, 18, 26, 255), "body": (30, 30, 45, 255), "body2": (45, 20, 60, 255),
+             "grip": (20, 20, 28, 255), "accent": (0, 255, 230, 255), "glow": (255, 60, 220, 255)},
+    "tarn": {"metal": (85, 95, 70, 255), "dark": (45, 50, 35, 255), "body": (95, 110, 60, 255), "body2": (120, 100, 60, 255),
+             "grip": (60, 55, 40, 255), "accent": (160, 150, 90, 255)},
+}
+
+
+def add_gun3d(name, spec, ult, skin=None):
     pal = dict(spec["pal"])
+    if skin:
+        pal.update({k: v for k, v in SKINS[skin].items() if k in pal or k in ("accent", "glow")})
     if ult:
         pal.update(ULT_TINT)
         pal["body"] = shade(pal.get("body", (128, 128, 128, 255)), 1.12)
-    tex = f"{name}_ult" if ult else name
+    tex = (f"{name}_ult" if ult else name) + (f"_{skin}" if skin else "")
     put_png(f"assets/{NS}/textures/item/3d/{tex}.png", palette_tex(pal, hash(tex) % 1000))
     elements = boxes(spec["spec"])
     if ult:  # Akzente leuchten bei der Ultimativ-Variante
@@ -772,6 +812,8 @@ def build():
             for ult in (False, True):
                 els = add_gun3d(name, GUNS3D[name], ult)
                 previews.append(preview_3d(name, els, ult))
+                for sk in SKINS:
+                    add_gun3d(name, GUNS3D[name], ult, sk)
             continue
         add_item(name, fn(False), "minecraft:item/handheld")
         add_item(name + "_ult", fn(True), "minecraft:item/handheld")

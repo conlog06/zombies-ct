@@ -29,7 +29,7 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class Cosmetics {
 
     public enum Category {
-        KILL("Kill-Effekt"), TRAIL("Schuss-Spur");
+        KILL("Kill-Effekt"), TRAIL("Schuss-Spur"), DEATH("Fall-Effekt"), HAT("Leichen-Hut"), SKIN("Waffen-Skin");
         public final String display;
 
         Category(String d) {
@@ -51,7 +51,24 @@ public final class Cosmetics {
         ENDSTAB(Category.TRAIL, "Lichtstrahl", Material.END_ROD, 3000, "Helle Lichtspur"),
         SEELENFEUER(Category.TRAIL, "Seelenfeuer", Material.SOUL_TORCH, 3500, "Blaues Geisterfeuer"),
         HERZSPUR(Category.TRAIL, "Herzspur", Material.PINK_TULIP, 4000, "Schießen mit Liebe"),
-        REGENBOGEN(Category.TRAIL, "Regenbogen", Material.PRISMARINE_CRYSTALS, 6000, "Alle Farben auf einmal");
+        REGENBOGEN(Category.TRAIL, "Regenbogen", Material.PRISMARINE_CRYSTALS, 6000, "Alle Farben auf einmal"),
+        SAISONFUNKEN(Category.TRAIL, "Saison-Funken", Material.GLOW_INK_SAC, -1, "Saison-Belohnung (Stufe 20)"),
+        SAISONKRONE(Category.KILL, "Saison-Krone", Material.GOLDEN_HELMET, -1, "Saison-Belohnung (Stufe 10)"),
+
+        GEIST(Category.DEATH, "Geist", Material.PHANTOM_MEMBRANE, 1500, "Ein Geist steigt auf, wenn du fällst"),
+        ROSEN(Category.DEATH, "Rosenblätter", Material.POPPY, 2000, "Rote Blätter regnen herab"),
+        BLITZSCHLAG(Category.DEATH, "Donnerschlag", Material.LIGHTNING_ROD, 3500, "Ein Blitz schlägt neben dir ein"),
+        SCHWARZLOCH(Category.DEATH, "Schwarzes Loch", Material.ENDER_PEARL, 5000, "Alles wird in einen Wirbel gesogen"),
+
+        KUERBIS(Category.HAT, "Kürbis", Material.CARVED_PUMPKIN, 1000, "Für deine Leiche"),
+        KRONE(Category.HAT, "Goldkrone", Material.GOLDEN_HELMET, 3000, "Würdevoll gestorben"),
+        PANZER(Category.HAT, "Schildkrötenhelm", Material.TURTLE_HELMET, 2000, "Hat leider nicht geholfen"),
+        DRACHE(Category.HAT, "Drachenkopf", Material.DRAGON_HEAD, 6000, "Furchteinflößend – auch tot"),
+
+        GOLD(Category.SKIN, "Goldene Waffen", Material.GOLD_INGOT, 6000, "Alle 3D-Waffen in Gold"),
+        NEON(Category.SKIN, "Neon-Waffen", Material.GLOW_BERRIES, 7000, "Schwarz mit leuchtenden Akzenten"),
+        TARN(Category.SKIN, "Tarn-Waffen", Material.MOSS_BLOCK, 4000, "Militär-Look"),
+        SAISON(Category.SKIN, "Saison-Neon", Material.AMETHYST_SHARD, -1, "Saison-Belohnung (Stufe 30) – Neon-Waffen");
 
         public final Category cat;
         public final String name;
@@ -102,6 +119,59 @@ public final class Cosmetics {
         return yaml.getStringList(p.getUniqueId() + ".owned").contains(c.id());
     }
 
+    /** Kosmetik freischalten (z. B. Saison-Belohnung). @return true = neu */
+    public boolean grant(UUID id, Cosmetic c) {
+        List<String> owned = new ArrayList<>(yaml.getStringList(id + ".owned"));
+        if (owned.contains(c.id())) return false;
+        owned.add(c.id());
+        yaml.set(id + ".owned", owned);
+        save();
+        return true;
+    }
+
+    /** Waffen-Skin-Suffix für die Modelle (gold/neon/tarn) oder null. */
+    public String weaponSkin(Player p) {
+        if (!enabled()) return null;
+        Cosmetic c = selected(p, Category.SKIN);
+        if (c == null) return null;
+        return c == Cosmetic.SAISON ? "neon" : c.id();
+    }
+
+    /** Hut für die Leiche. */
+    public org.bukkit.inventory.ItemStack hat(Player p) {
+        if (!enabled()) return null;
+        Cosmetic c = selected(p, Category.HAT);
+        return c == null ? null : new org.bukkit.inventory.ItemStack(c.icon);
+    }
+
+    /** Effekt, wenn man zu Boden geht. */
+    public void deathEffect(Player p, Location l) {
+        if (!enabled()) return;
+        Cosmetic c = selected(p, Category.DEATH);
+        if (c == null) return;
+        World w = l.getWorld();
+        switch (c) {
+            case GEIST -> {
+                w.spawnParticle(Particle.SOUL, l.clone().add(0, 0.5, 0), 20, 0.3, 0.8, 0.3, 0.05);
+                w.spawnParticle(Particle.SCULK_SOUL, l.clone().add(0, 1.5, 0), 6, 0.2, 0.4, 0.2, 0.05);
+                w.playSound(l, Sound.ENTITY_VEX_AMBIENT, 1f, 0.6f);
+            }
+            case ROSEN -> {
+                for (int i = 0; i < 25; i++)
+                    w.spawnParticle(Particle.DUST, l.clone().add(ThreadLocalRandom.current().nextDouble(-1, 1), ThreadLocalRandom.current().nextDouble(0.5, 2.5),
+                            ThreadLocalRandom.current().nextDouble(-1, 1)), 1, 0, 0, 0, new Particle.DustOptions(Color.fromRGB(200, 20, 40), 1.3f));
+            }
+            case BLITZSCHLAG -> w.strikeLightningEffect(l.clone().add(1.5, 0, 0));
+            case SCHWARZLOCH -> {
+                w.spawnParticle(Particle.PORTAL, l.clone().add(0, 1, 0), 80, 0.2, 0.2, 0.2, 1.5);
+                w.spawnParticle(Particle.REVERSE_PORTAL, l.clone().add(0, 1, 0), 40, 1.2, 0.6, 1.2, 0.05);
+                w.playSound(l, Sound.BLOCK_PORTAL_TRIGGER, 0.4f, 1.6f);
+            }
+            default -> {
+            }
+        }
+    }
+
     public Cosmetic selected(Player p, Category cat) {
         Map<Category, Cosmetic> m = selected.get(p.getUniqueId());
         if (m != null && m.containsKey(cat)) return m.get(cat);
@@ -125,6 +195,10 @@ public final class Cosmetics {
             return;
         }
         int price = price(c);
+        if (c.defaultPrice < 0) {
+            Msg.send(p, "<mut>" + c.name + " gibt es nur als Saison-Belohnung <dim>(/saison)");
+            return;
+        }
         if (!plugin.lobbyBridge().enabled()) {
             Msg.send(p, "<bad>Kosmetik braucht die LobbySystem-Datenbank (Coins).");
             return;
@@ -205,6 +279,11 @@ public final class Cosmetics {
                 w.spawnParticle(Particle.ELECTRIC_SPARK, m, 30, 0.3, 0.6, 0.3, 0.2);
                 w.playSound(m, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.25f, 1.8f);
             }
+            case SAISONKRONE -> {
+                w.spawnParticle(Particle.WAX_OFF, m.add(0, 0.6, 0), 20, 0.3, 0.3, 0.3, 0.5);
+                w.spawnParticle(Particle.TOTEM_OF_UNDYING, m, 12, 0.2, 0.3, 0.2, 0.2);
+                w.playSound(m, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.5f);
+            }
             case FEUERWERK -> {
                 w.spawnParticle(Particle.FIREWORK, m.add(0, 0.5, 0), 25, 0.1, 0.1, 0.1, 0.15);
                 w.playSound(m, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 0.6f, 1.2f);
@@ -229,6 +308,10 @@ public final class Cosmetics {
                 case SEELENFEUER -> w.spawnParticle(Particle.SOUL_FIRE_FLAME, at, 1, 0, 0, 0, 0);
                 case HERZSPUR -> {
                     if (i % 3 == 0) w.spawnParticle(Particle.HEART, at, 1, 0, 0, 0, 0);
+                }
+                case SAISONFUNKEN -> {
+                    w.spawnParticle(Particle.WAX_ON, at, 1, 0, 0, 0, 0);
+                    if (i % 2 == 0) w.spawnParticle(Particle.GLOW, at, 1, 0, 0, 0, 0);
                 }
                 case REGENBOGEN -> {
                     Color col = Color.fromRGB(java.awt.Color.HSBtoRGB((float) (d / 12.0), 0.85f, 1f) & 0xFFFFFF);

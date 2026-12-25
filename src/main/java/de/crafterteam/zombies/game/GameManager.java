@@ -57,6 +57,25 @@ public final class GameManager {
                 continue;
             }
             games.add(new Game(plugin, nextId++, m, t));
+            // Mehrere Partien pro Map: instances.<map>: N → Kopien der Welt (<welt>_2 …)
+            int n = plugin.getConfig().getInt("instances." + m.id, 1);
+            for (int i = 2; i <= n; i++) {
+                try {
+                    World src = m.bukkitWorld();
+                    if (src == null) break;
+                    String wn = m.world + "_" + i;
+                    World w = de.crafterteam.zombies.util.Worlds.copy(src, wn);
+                    if (w == null) continue;
+                    ZMap c = ZMap.load(new java.io.File(plugin.getDataFolder(), "maps/" + m.id + ".yml"), m.id + "-" + i);
+                    c.instanceOf = m.id;
+                    c.world = w.getName();
+                    c.display = m.display + " #" + i;
+                    games.add(new Game(plugin, nextId++, c, t));
+                    plugin.getLogger().info("Zusätzliche Partie: " + c.display + " (Welt " + w.getName() + ")");
+                } catch (Exception ex) {
+                    plugin.getLogger().warning("Kopie " + i + " von " + m.id + " fehlgeschlagen: " + ex.getMessage());
+                }
+            }
         }
         plugin.getLogger().info(games.size() + " Zombies-Partie(n) bereit.");
     }

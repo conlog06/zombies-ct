@@ -47,7 +47,41 @@ public final class Menus implements Listener {
     }
 
     public void openTeam(Player p, Game g, ZPlayer z) {
-        Holder h = create(3, "<dark_aqua><b>Team-Maschine");
+        Holder h = create(4, "<dark_aqua><b>Team-Maschine");
+        int pf = plugin.getConfig().getInt("grenades.price-splitter", 600), pm = plugin.getConfig().getInt("grenades.price-molotow", 700),
+                pd = plugin.getConfig().getInt("grenades.price-koeder", 500);
+        h.inv.setItem(28, Items.of(Material.FIREWORK_STAR, "<acc><b>💣 3 Splittergranaten", "<mut>Q zum Werfen – Explosion im Umkreis", "", "<g>" + Msg.num(pf) + " Gold"));
+        h.actions.put(28, pl -> buy(pl, g, pf, () -> {
+            z.frag += 3;
+            g.renderInventory(z);
+        }));
+        h.inv.setItem(30, Items.of(Material.FIRE_CHARGE, "<acc><b>🔥 2 Molotows", "<mut>Shift+Q – Flammenfeld für 6 s", "", "<g>" + Msg.num(pm) + " Gold"));
+        h.actions.put(30, pl -> buy(pl, g, pm, () -> {
+            z.molotov += 2;
+            g.renderInventory(z);
+        }));
+        h.inv.setItem(32, Items.of(Material.ENDER_EYE, "<acc><b>🎯 1 Köder", "<mut>Lockt Gegner 6 s an, dann Explosion", "", "<g>" + Msg.num(pd) + " Gold"));
+        h.actions.put(32, pl -> buy(pl, g, pd, () -> {
+            z.decoy += 1;
+            g.renderInventory(z);
+        }));
+        WeaponSlot knife = z.slots[0];
+        String next = knife == null ? null : switch (knife.weapon.id()) {
+            case "messer" -> "machete";
+            case "machete" -> "kettensaege";
+            default -> null;
+        };
+        if (next != null) {
+            int price = plugin.getConfig().getInt("prices.melee-" + next, next.equals("machete") ? 1000 : 2500);
+            de.crafterteam.zombies.content.Weapon nw = de.crafterteam.zombies.content.Weapon.get(next);
+            h.inv.setItem(34, Items.of(next.equals("machete") ? Material.IRON_SWORD : Material.NETHERITE_AXE, "<acc><b>🔪 Nahkampf: " + nw.name(),
+                    "<mut>Ersetzt dein " + knife.weapon.name(), "", "<g>" + Msg.num(price) + " Gold"));
+            h.actions.put(34, pl -> buy(pl, g, price, () -> {
+                z.slots[0] = new WeaponSlot(nw, 0);
+                g.renderInventory(z);
+                g.broadcast("<acc>" + Msg.esc(z.name) + " kämpft jetzt mit: <txt>" + nw.name());
+            }));
+        }
         int ammo = plugin.getConfig().getInt("prices.ammo-supply", 1000);
         int revive = plugin.getConfig().getInt("prices.full-revive", 2000);
         int dragon = g.dragonPrice();
@@ -146,33 +180,53 @@ public final class Menus implements Listener {
         p.openInventory(h.inv);
     }
 
-    /** Kosmetik-Menü: Kill-Effekte (oben) und Schuss-Spuren (unten), Kauf mit LobbySystem-Coins. */
+    /** Kosmetik-Menü: eine Zeile pro Kategorie, Kauf mit LobbySystem-Coins. */
     public void openCosmetics(Player p) {
         var cos = plugin.cosmetics();
         Holder h = create(6, "<acc><b>Kosmetik");
         h.inv.setItem(4, Items.of(Material.SUNFLOWER, "<acc><b>Deine Coins", "<mut>Lade …"));
         plugin.lobbyBridge().coins(p.getUniqueId()).thenAccept(c -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (p.getOpenInventory().getTopInventory() == h.inv)
-                h.inv.setItem(4, Items.of(Material.SUNFLOWER, "<acc><b>" + (c < 0 ? "?" : Msg.num(c)) + " Coins", "<mut>Coins verdienst du in allen Spielmodi")); 
+                h.inv.setItem(4, Items.of(Material.SUNFLOWER, "<acc><b>" + (c < 0 ? "?" : Msg.num(c)) + " Coins", "<mut>Coins verdienst du in allen Spielmodi"));
         }));
-        h.inv.setItem(9, Items.of(Material.DIAMOND_SWORD, "<pri><b>Kill-Effekte", "<mut>Erscheinen, wenn du einen Gegner tötest"));
-        h.inv.setItem(36, Items.of(Material.CROSSBOW, "<pri><b>Schuss-Spuren", "<mut>Die Spur deiner Schüsse"));
-        int ki = 10, ti = 37;
-        for (var c : de.crafterteam.zombies.cosmetic.Cosmetics.Cosmetic.values()) {
-            boolean kill = c.cat == de.crafterteam.zombies.cosmetic.Cosmetics.Category.KILL;
-            int slot = kill ? ki++ : ti++;
-            if (slot % 9 == 8) continue;
-            boolean owns = cos.owns(p, c);
-            boolean sel = cos.selected(p, c.cat) == c;
-            ItemStack it = Items.of(c.icon, (sel ? "<ok><b>✔ " : owns ? "<txt><b>" : "<mut><b>") + c.name,
-                    "<mut>" + c.desc, "",
-                    sel ? "<ok>Ausgewählt <dim>– Klick zum Abwählen" : owns ? "<info>» Klick zum Auswählen" : "<acc>" + Msg.num(cos.price(c)) + " Coins <dim>– 2× klicken zum Kaufen");
-            if (sel) it.editMeta(m -> m.setEnchantmentGlintOverride(true));
-            h.inv.setItem(slot, it);
-            h.actions.put(slot, pl -> cos.buy(pl, c, () -> openCosmetics(pl)));
+        var cats = de.crafterteam.zombies.cosmetic.Cosmetics.Category.values();
+        Material[] heads = {Material.DIAMOND_SWORD, Material.CROSSBOW, Material.SKELETON_SKULL, Material.LEATHER_HELMET, Material.IRON_INGOT};
+        for (int r = 0; r < cats.length && r < 5; r++) {
+            var cat = cats[r];
+            int base = (r + 1) * 9;
+            h.inv.setItem(base, Items.of(heads[r], "<pri><b>" + cat.display));
+            int col = 1;
+            for (var c : de.crafterteam.zombies.cosmetic.Cosmetics.Cosmetic.values()) {
+                if (c.cat != cat || col > 8) continue;
+                int slot = base + col++;
+                boolean owns = cos.owns(p, c);
+                boolean sel = cos.selected(p, c.cat) == c;
+                String action = sel ? "<ok>Ausgewählt <dim>– Klick zum Abwählen" : owns ? "<info>» Klick zum Auswählen"
+                        : c.defaultPrice < 0 ? "<light_purple>Saison-Belohnung <dim>(/saison)" : "<acc>" + Msg.num(cos.price(c)) + " Coins <dim>– 2× klicken zum Kaufen";
+                ItemStack it = Items.of(c.icon, (sel ? "<ok><b>✔ " : owns ? "<txt><b>" : "<mut><b>") + c.name, "<mut>" + c.desc, "", action);
+                if (sel) it.editMeta(m -> m.setEnchantmentGlintOverride(true));
+                h.inv.setItem(slot, it);
+                h.actions.put(slot, pl -> cos.buy(pl, c, () -> openCosmetics(pl)));
+            }
         }
-        h.inv.setItem(49, Items.of(Material.BARRIER, "<mut>Schließen"));
-        h.actions.put(49, Player::closeInventory);
+        p.openInventory(h.inv);
+    }
+
+    /** Schnellchat (Shift + F). */
+    public void openQuickChat(Player p, Game g) {
+        Holder h = create(3, "<acc><b>Schnellchat");
+        String[][] msgs = {{"Hilfe!", "🆘", "RED_DYE"}, {"Hier rüber!", "📍", "COMPASS"}, {"Brauche Munition!", "🔫", "ARROW"},
+                {"Tür öffnen?", "🚪", "OAK_DOOR"}, {"Fenster reparieren!", "🪟", "OAK_SLAB"}, {"Rückzug!", "🏃", "FEATHER"},
+                {"Danke!", "❤", "PINK_DYE"}, {"Gut gemacht!", "👍", "EMERALD"}, {"Boss kommt!", "⚠", "WITHER_SKELETON_SKULL"}};
+        for (int i = 0; i < msgs.length; i++) {
+            String[] m = msgs[i];
+            int slot = 9 + i;
+            h.inv.setItem(slot, Items.of(Material.valueOf(m[2]), "<acc><b>" + m[1] + " " + m[0], "<mut>An dein Team senden"));
+            h.actions.put(slot, pl -> {
+                pl.closeInventory();
+                g.quickChat(pl, m[0], m[1]);
+            });
+        }
         p.openInventory(h.inv);
     }
 
@@ -206,6 +260,10 @@ public final class Menus implements Listener {
                     "<mut>Gegner-Leben: <txt>×" + d.health, "<mut>Gegner-Schaden: <txt>×" + d.damage,
                     g.difficulty() == d ? "\n<ok>✔ Ausgewählt" : "\n<dim>Klicke zum Auswählen"));
             h.actions.put(slot, pl -> {
+                if (!g.chooser(pl)) {
+                    pl.sendActionBar(Msg.mm("<bad>Nur der erste Spieler wählt die Schwierigkeit – du kannst aber beim Thema abstimmen."));
+                    return;
+                }
                 if (g.state() == Game.State.WAITING || g.state() == Game.State.COUNTDOWN) g.setDifficulty(d);
                 pl.closeInventory();
             });
@@ -217,9 +275,13 @@ public final class Menus implements Listener {
             if (ts > 34) break;
             boolean sel = g.theme == t;
             h.inv.setItem(ts, Items.of(sel ? Material.LIME_BANNER : Material.WHITE_BANNER, "<txt><b>Thema: " + Msg.esc(t.name),
-                    "<mut>" + Msg.esc(t.description), sel ? "\n<ok>✔ Ausgewählt" : "\n<dim>Klicke zum Auswählen"));
+                    "<mut>" + Msg.esc(t.description), "<mut>Stimmen: <txt>" + g.votesFor(t.id), sel ? "\n<ok>✔ Ausgewählt" : "\n<dim>Klicke zum Abstimmen"));
             h.actions.put(ts, pl -> {
-                if (g.state() == Game.State.WAITING || g.state() == Game.State.COUNTDOWN) g.setTheme(t);
+                if (g.state() == Game.State.WAITING || g.state() == Game.State.COUNTDOWN) {
+                    // Erster Spieler (oder Admin) legt fest, alle anderen stimmen ab – beim Start gewinnt die Mehrheit
+                    if (g.chooser(pl)) g.setTheme(t);
+                    g.voteTheme(pl, t);
+                }
                 openDifficulty(pl, g);
             });
             ts++;
@@ -231,6 +293,10 @@ public final class Menus implements Listener {
                     "<acc><b>🏆 Wochen-Challenge: " + w.display, "<mut>" + w.desc, "<acc>+50 % Coins <dim>· eigene Wochen-Bestenliste",
                     g.weekly() ? "\n<ok>✔ Aktiv <dim>– Klick zum Ausschalten" : "\n<dim>Klick zum Aktivieren"));
             h.actions.put(22, pl -> {
+                if (!g.chooser(pl)) {
+                    pl.sendActionBar(Msg.mm("<bad>Nur der erste Spieler schaltet die Wochen-Challenge."));
+                    return;
+                }
                 if (g.state() == Game.State.WAITING || g.state() == Game.State.COUNTDOWN) g.setWeekly(!g.weekly());
                 openDifficulty(pl, g);
             });

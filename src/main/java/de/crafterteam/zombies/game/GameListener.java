@@ -89,9 +89,8 @@ public final class GameListener implements Listener {
             return;
         }
         if ("difficulty".equals(tag) && right) {
-            ZPlayer first = g.players().iterator().next();
-            if (first.id.equals(p.getUniqueId()) || p.hasPermission("zombies.difficulty")) plugin.menus().openDifficulty(p, g);
-            else p.sendActionBar(de.crafterteam.zombies.util.Msg.mm("<bad>Nur " + first.name + " kann die Schwierigkeit wählen."));
+            // Alle dürfen öffnen (Themen-Abstimmung), Schwierigkeit & Challenge nur der erste Spieler
+            plugin.menus().openDifficulty(p, g);
             return;
         }
         if (g.state() != Game.State.RUNNING) return;
@@ -155,6 +154,10 @@ public final class GameListener implements Listener {
         Entity damager = e.getDamager();
         LivingEntity source = damager instanceof Projectile pr && pr.getShooter() instanceof LivingEntity le ? le
                 : damager instanceof LivingEntity le2 ? le2 : null;
+        if (victim instanceof Player vp && Game.GOD.contains(vp.getUniqueId()) && game(vp) != null) {
+            e.setCancelled(true);
+            return;
+        }
         // Spieler → Gegner
         if (source instanceof Player p && !(victim instanceof Player)) {
             Game g = game(p);
@@ -280,6 +283,17 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onProjectileHit(ProjectileHitEvent e) {
+        // Granaten
+        String gr = e.getEntity().getPersistentDataContainer().get(new org.bukkit.NamespacedKey(plugin, "grenade"), org.bukkit.persistence.PersistentDataType.STRING);
+        if (gr != null && e.getEntity().getShooter() instanceof Player thrower) {
+            Game g = game(thrower);
+            e.setCancelled(true);
+            org.bukkit.Location at = e.getHitBlock() != null && e.getHitBlockFace() != null
+                    ? e.getHitBlock().getRelative(e.getHitBlockFace()).getLocation().add(0.5, 0.1, 0.5) : e.getEntity().getLocation();
+            e.getEntity().remove();
+            if (g != null) g.grenadeHit(thrower, gr, at);
+            return;
+        }
         if (!(e.getEntity().getShooter() instanceof LivingEntity shooter) || !(e.getHitEntity() instanceof Player p)) return;
         Game g = gameOf(shooter);
         if (g != null && g.zp(p) != null) g.horde.arrowHit(shooter, p);
@@ -322,7 +336,12 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onDrop(PlayerDropItemEvent e) {
-        if (game(e.getPlayer()) != null) e.setCancelled(true);
+        Game g = game(e.getPlayer());
+        if (g == null) return;
+        e.setCancelled(true);
+        // Q = Granate werfen
+        ZPlayer z = g.zp(e.getPlayer());
+        if (z != null && g.state() == Game.State.RUNNING) Bukkit.getScheduler().runTask(plugin, () -> g.throwGrenade(z, e.getPlayer()));
     }
 
     @EventHandler
@@ -330,9 +349,10 @@ public final class GameListener implements Listener {
         Game g = game(e.getPlayer());
         if (g == null) return;
         e.setCancelled(true);
-        // F = Ort / Gegner für das Team markieren
+        // F = Ort / Gegner für das Team markieren · Shift + F = Schnellchat
         ZPlayer z = g.zp(e.getPlayer());
-        if (z != null && g.state() == Game.State.RUNNING) g.ping(z, e.getPlayer());
+        if (z != null && e.getPlayer().isSneaking()) plugin.menus().openQuickChat(e.getPlayer(), g);
+        else if (z != null && g.state() == Game.State.RUNNING) g.ping(z, e.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.LOW)
