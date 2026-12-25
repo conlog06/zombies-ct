@@ -49,7 +49,7 @@ public final class PackManager implements Listener {
     }
 
     public boolean loaded(Player p) {
-        return loaded.contains(p.getUniqueId());
+        return loaded.contains(p.getUniqueId()) || de.crafterteam.zombies.util.TurnierHook.sharedPack(p);
     }
 
     public void start() {
@@ -110,7 +110,8 @@ public final class PackManager implements Listener {
 
     /** Beim Join (kurz verzögert, damit das Netzwerk-Pack zuerst kommt). */
     public void send(Player p) {
-        if (!enabled || uri == null || loaded.contains(p.getUniqueId())) return;
+        // gemeinsamer Server: das Turnier-Plugin liefert ein Paket für alle Spielmodi aus
+        if (!enabled || uri == null || loaded.contains(p.getUniqueId()) || de.crafterteam.zombies.util.TurnierHook.sharedPack()) return;
         try {
             // ohne gültigen SHA-1 (externe URL ohne Hash) lädt der Client das Pack jedes Mal neu
             ResourcePackInfo info = ResourcePackInfo.resourcePackInfo(PACK_ID, uri, sha1.matches("[0-9a-f]{40}") ? sha1 : "");

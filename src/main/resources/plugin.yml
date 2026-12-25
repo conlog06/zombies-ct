@@ -3,7 +3,7 @@ version: ${project.version}
 main: de.crafterteam.zombies.ZombiesPlugin
 api-version: '26.3'
 author: Constantin
-softdepend: [LuckPerms, LobbySystem, BungeeSystemAddon]
+softdepend: [LuckPerms, LobbySystem, BungeeSystemAddon, Turnier]
 # MySQL-Treiber lädt Paper beim ersten Start automatisch (nur für die LobbySystem-Kopplung nötig)
 libraries:
   - com.mysql:mysql-connector-j:9.1.0

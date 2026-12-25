@@ -51,6 +51,8 @@ public final class ZombiesPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        // gemeinsamer Server: MySQL-Zugangsdaten aus der Turnier-Config übernehmen (stehen dann nur an einer Stelle)
+        de.crafterteam.zombies.util.TurnierHook.mysql(getConfig(), "lobbysystem.mysql");
         getConfig().options().copyDefaults(true);
         saveConfig();
         Items.init(this);
