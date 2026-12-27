@@ -219,7 +219,7 @@ public final class GameListener implements Listener {
             if (e.getCause() == EntityDamageEvent.DamageCause.VOID && g.map.spawn() != null) p.teleport(g.map.spawn());
             return;
         }
-        if (Game.GOD.contains(p.getUniqueId())) {
+        if (Game.GOD.contains(p.getUniqueId()) || Bukkit.getCurrentTick() < z.safeUntil) {
             e.setCancelled(true);
             return;
         }

@@ -30,7 +30,7 @@ public final class ZPlayer {
     public int luckyOpened, doorsOpened, trapsUsed, upgrades;
     /** Granaten & Schutzengel */
     public int frag, molotov, decoy;
-    public long lastThrow, lastQuick, lastDrop;
+    public long lastThrow, lastQuick, lastDrop, safeUntil;
     public boolean totem, secret;
     public long lastKill;
     public final WeaponSlot[] slots = new WeaponSlot[4];

@@ -1570,7 +1570,7 @@ public final class Game {
             z.totem = false;
             p.setHealth(Math.max(1, maxHealth(p) * 0.6));
             p.setFireTicks(0);
-            p.setNoDamageTicks(40);   // 2 s Schutz, sonst fällt man direkt wieder
+            z.safeUntil = Bukkit.getCurrentTick() + 40;   // 2 s Schutz, sonst fällt man direkt wieder
             p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 60, 0.4, 0.8, 0.4, 0.4);
             p.playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, 0.8f, 1f);
             broadcast("<ok>👼 Der Schutzengel hat " + Msg.esc(z.name) + " gerettet!");
@@ -1612,7 +1612,7 @@ public final class Game {
             jump(p, true);
             pose(p, false);
             p.setHealth(Math.max(1, maxHealth(p) * 0.5));
-            p.setNoDamageTicks(40);
+            z.safeUntil = Bukkit.getCurrentTick() + 40;
             Msg.send(p, "<ok>Du wurdest von " + Msg.esc(helper.name) + " belebt!");
         }
         broadcast("<ok>" + Msg.esc(helper.name) + " hat " + Msg.esc(z.name) + " belebt.");
@@ -2890,7 +2890,8 @@ public final class Game {
             if (win.inside == null || win.room == null || win.room.equals(map.startRoom)) continue;
             spots.add(Loc.parse(w, win.inside));
         }
-        for (ZMap.Shop sh : map.shops.values()) {
+        // Fenster-Innenpunkte sind immer erreichbar; Shops nur als Ersatz (dahinter könnte „außen“ sein)
+        if (spots.size() < SECRETS) for (ZMap.Shop sh : map.shops.values()) {
             if (sh.room == null || sh.room.equals(map.startRoom)) continue;
             Location f = floorNear(sh.loc(w));
             if (f != null) spots.add(f);
@@ -2903,8 +2904,7 @@ public final class Game {
         }
         for (Location l : spots) if (chosen.size() < SECRETS && !chosen.contains(l)) chosen.add(l);
         for (Location c : chosen) {
-            Location near = floorNear(c);
-            Location l = (near == null ? c.clone() : near).add(0, 0.15, 0);
+            Location l = c.clone().add(0, 0.15, 0);
             final Location at = l;
             secrets.add(w.spawn(at, org.bukkit.entity.ItemDisplay.class, d -> {
                 d.setItemStack(new ItemStack(Material.AMETHYST_CLUSTER));
