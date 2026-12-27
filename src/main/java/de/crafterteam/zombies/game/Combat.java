@@ -192,7 +192,7 @@ public final class Combat {
                 Map<LivingEntity, double[]> agg = new HashMap<>();
                 for (int i = 0; i < pellets; i++) {
                     Vector d = spread(dir, w.spread() * (aiming ? (pellets > 1 ? 0.6 : 0.25) : 1.0));
-                    for (Hit h : trace(g, p, eye, d, w.range(), w.pierce(ws.level), w.special() == Weapon.Special.FROST, w.id().equals("strahlenkanone"))) {
+                    for (Hit h : trace(g, p, eye, d, w.range(), w.pierce(ws.level), w.special() == Weapon.Special.FROST, w.id().equals("strahlenkanone"), i < 4)) {
                         double[] v = agg.computeIfAbsent(h.entity, k -> new double[2]);
                         v[0] += w.damage(ws.level);
                         if (h.head) v[1] = 1;
@@ -248,7 +248,7 @@ public final class Combat {
     private record Hit(LivingEntity entity, Vector pos, boolean head) {
     }
 
-    private List<Hit> trace(Game g, Player p, Location eye, Vector dir, double range, int pierce, boolean frostTrail, boolean ray) {
+    private List<Hit> trace(Game g, Player p, Location eye, Vector dir, double range, int pierce, boolean frostTrail, boolean ray, boolean draw) {
         World w = eye.getWorld();
         double max = blockDistance(eye, dir, range);
         List<Hit> hits = new ArrayList<>();
@@ -264,6 +264,7 @@ public final class Combat {
             hits.add(new Hit(le, pos, head));
             if (!head && pierce < 99) break;   // normale Waffen: nur Kopfschüsse durchschlagen
         }
+        if (!draw) return hits;   // Schrot: nur einige Spuren zeichnen
         double len = hits.isEmpty() ? max : Math.min(max, hits.get(hits.size() - 1).pos.distance(eye.toVector()));
         if (ray) {
             // Wunderwaffe: dicker grün-violetter Strahl
@@ -319,7 +320,7 @@ public final class Combat {
     }
 
     private void zap(Game g, ZPlayer z, Player p, WeaponSlot ws, Location eye, Vector dir) {
-        List<Hit> first = trace(g, p, eye, dir, ws.weapon.range(), 1, false, false);
+        List<Hit> first = trace(g, p, eye, dir, ws.weapon.range(), 1, false, false, true);
         if (first.isEmpty()) return;
         int chain = ws.level > 0 ? 5 : 4;
         LivingEntity cur = first.get(0).entity;
@@ -472,22 +473,14 @@ public final class Combat {
             e.setVisibleByDefault(false);
             e.setShadowed(true);
             e.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
-            e.setTeleportDuration(2);
+            e.setTeleportDuration(12);
         });
         p.showEntity(plugin, t);
-        new org.bukkit.scheduler.BukkitRunnable() {
-            int i;
-
-            @Override
-            public void run() {
-                if (++i > 12 || !t.isValid()) {
-                    t.remove();
-                    cancel();
-                    return;
-                }
-                t.teleport(t.getLocation().add(0, 0.07, 0));
-            }
-        }.runTaskTimer(plugin, 1L, 1L);
+        // ein Teleport, den der Client weich abspielt – statt 12 einzelner pro Zahl
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (t.isValid()) t.teleport(l.clone().add(0, 0.85, 0));
+        }, 2L);
+        Bukkit.getScheduler().runTaskLater(plugin, t::remove, 15L);
         if (kill) p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.45f, 0.7f);
     }
 }

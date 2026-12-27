@@ -35,7 +35,24 @@ public final class GameMap extends MapRenderer {
     private final Game game;
     private final MapView view;
     private double minX, minZ, scale;
-    private final Map<Integer, int[]> floors = new HashMap<>();
+    /** Grundriss eines Stockwerks, wird zeilenweise aufgebaut. */
+    private static final class Floor {
+        final byte[] px = new byte[128 * 128];
+        int row;
+        boolean missing;
+        long retry;
+    }
+
+    private static final int ROWS_PER_CALL = 8;
+    private static final Map<Integer, Byte> PALETTE = new HashMap<>();
+
+    /** Farbe → Kartenfarbe (die Suche ist teuer, daher gemerkt). */
+    @SuppressWarnings("deprecation")
+    private static byte pal(int rgb) {
+        return PALETTE.computeIfAbsent(rgb, c -> org.bukkit.map.MapPalette.matchColor(new Color(c)));
+    }
+
+    private final Map<Integer, Floor> floors = new HashMap<>();
     private final Map<UUID, Long> lastDraw = new HashMap<>();
     private final Map<UUID, Integer> lastFloor = new HashMap<>();
 
@@ -101,37 +118,51 @@ public final class GameMap extends MapRenderer {
         return (int) Math.floor((z - minZ) / scale);
     }
 
-    /** Grundriss eines Stockwerks (Fußhöhe y) – einmal berechnet, dann gecacht. */
-    private int[] floor(int y) {
-        return floors.computeIfAbsent(y, fy -> {
-            int[] rgb = new int[128 * 128];
-            World w = game.world();
-            if (w == null) return rgb;
-            for (int iz = 0; iz < 128; iz++)
-                for (int ix = 0; ix < 128; ix++) {
-                    int bx = (int) Math.floor(minX + (ix + 0.5) * scale), bz = (int) Math.floor(minZ + (iz + 0.5) * scale);
-                    int col = 0x101014;
-                    // Wand in Kopf-/Fußhöhe?
-                    Block head = w.getBlockAt(bx, fy + 1, bz), feet = w.getBlockAt(bx, fy, bz);
-                    if (solid(head) || solid(feet)) {
-                        Block b = solid(head) ? head : feet;
-                        col = shade(b.getBlockData().getMapColor(), 0.45);
-                    } else {
-                        for (int dy = 1; dy <= 8; dy++) {
-                            Block b = w.getBlockAt(bx, fy - dy, bz);
-                            if (b.getType().isAir()) continue;
-                            if (b.getType() == Material.WATER) {
-                                col = 0x3060C0;
-                                break;
-                            }
-                            col = shade(b.getBlockData().getMapColor(), dy == 1 ? 1.0 : Math.max(0.35, 1.0 - dy * 0.12));
+    /**
+     * Grundriss eines Stockwerks (Fußhöhe y): pro Aufruf nur ein paar Zeilen und nur geladene Chunks –
+     * so ruckelt der Server nicht, wenn jemand ein neues Stockwerk betritt.
+     * @return true, wenn sich etwas geändert hat
+     */
+    private boolean build(Floor f, int fy, long now) {
+        World w = game.world();
+        if (w == null) return false;
+        if (f.row >= 128) {
+            if (!f.missing || now < f.retry) return false;
+            f.row = 0;
+            f.missing = false;
+        }
+        int end = Math.min(128, f.row + ROWS_PER_CALL);
+        for (int iz = f.row; iz < end; iz++)
+            for (int ix = 0; ix < 128; ix++) {
+                int bx = (int) Math.floor(minX + (ix + 0.5) * scale), bz = (int) Math.floor(minZ + (iz + 0.5) * scale);
+                int col = 0x101014;
+                if (!w.isChunkLoaded(bx >> 4, bz >> 4)) {
+                    f.missing = true;
+                    if (f.px[iz * 128 + ix] == 0) f.px[iz * 128 + ix] = pal(col);
+                    continue;
+                }
+                // Wand in Kopf-/Fußhöhe?
+                Block head = w.getBlockAt(bx, fy + 1, bz), feet = w.getBlockAt(bx, fy, bz);
+                if (solid(head) || solid(feet)) {
+                    Block b = solid(head) ? head : feet;
+                    col = shade(b.getBlockData().getMapColor(), 0.45);
+                } else {
+                    for (int dy = 1; dy <= 8; dy++) {
+                        Block b = w.getBlockAt(bx, fy - dy, bz);
+                        if (b.getType().isAir()) continue;
+                        if (b.getType() == Material.WATER) {
+                            col = 0x3060C0;
                             break;
                         }
+                        col = shade(b.getBlockData().getMapColor(), dy == 1 ? 1.0 : Math.max(0.35, 1.0 - dy * 0.12));
+                        break;
                     }
-                    rgb[iz * 128 + ix] = col;
                 }
-            return rgb;
-        });
+                f.px[iz * 128 + ix] = pal(col);
+            }
+        f.row = end;
+        if (end >= 128) f.retry = now + 600;
+        return true;
     }
 
     private final Map<UUID, Integer> floorOf = new HashMap<>();
@@ -163,40 +194,45 @@ public final class GameMap extends MapRenderer {
         return (r << 16) | (g << 8) | b;
     }
 
-    private static void dot(MapCanvas c, int x, int y, int size, Color col) {
+    private static void dot(byte[] c, int x, int y, int size, Color col) {
+        byte v = pal(col.getRGB() & 0xFFFFFF);
         for (int dx = 0; dx < size; dx++)
             for (int dy = 0; dy < size; dy++) {
                 int X = x + dx - size / 2, Y = y + dy - size / 2;
-                if (X >= 0 && X < 128 && Y >= 0 && Y < 128) c.setPixelColor(X, Y, col);
+                if (X >= 0 && X < 128 && Y >= 0 && Y < 128) c[Y * 128 + X] = v;
             }
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public void render(@NotNull MapView map, @NotNull MapCanvas canvas, @NotNull Player player) {
         long now = Bukkit.getCurrentTick();
         boolean inWorld = player.getWorld() == game.world();
         int fy = inWorld ? floorOf(player) : (game.map.spawn() == null ? 64 : game.map.spawn().getBlockY());
         UUID id = player.getUniqueId();
         Long last = lastDraw.get(id);
-        boolean redraw = last == null || now - last >= 40 || !Integer.valueOf(fy).equals(lastFloor.get(id));
+        Floor floor = floors.computeIfAbsent(fy, k -> new Floor());
+        boolean built = build(floor, fy, now);
+        boolean redraw = built && floor.row % 32 == 0 || last == null || now - last >= 40 || !Integer.valueOf(fy).equals(lastFloor.get(id));
+        byte[] frameReady = null;
         if (redraw) {
             lastDraw.put(id, now);
             lastFloor.put(id, fy);
-            int[] rgb = floor(fy);
-            for (int i = 0; i < rgb.length; i++) canvas.setPixelColor(i % 128, i / 128, new Color(rgb[i]));
+            byte[] frame = floor.px.clone();
+            frameReady = frame;
             World w = game.world();
             if (w != null) {
                 for (ZMap.Window win : game.map.windows.values()) {
                     Location c = win.center(w);
                     if (Math.abs(c.getY() - fy) > 4) continue;
                     boolean open = game.roomOpen(win.room);
-                    dot(canvas, px(c.getX()), pz(c.getZ()), 2, open ? new Color(251, 146, 60) : new Color(120, 80, 50));
+                    dot(frame, px(c.getX()), pz(c.getZ()), 2, open ? new Color(251, 146, 60) : new Color(120, 80, 50));
                 }
                 for (ZMap.Door d : game.map.doors.values()) {
                     Location c = d.center(w);
                     if (Math.abs(c.getY() - fy) > 5) continue;
                     boolean open = d.blocks.isEmpty() || d.blocks.get(0).block(w).getType().isAir();
-                    dot(canvas, px(c.getX()), pz(c.getZ()), 3, open ? new Color(74, 222, 128) : new Color(239, 68, 68));
+                    dot(frame, px(c.getX()), pz(c.getZ()), 3, open ? new Color(74, 222, 128) : new Color(239, 68, 68));
                 }
                 ZMap.Shop luckyNow = game.activeLucky();
                 for (ZMap.Shop s : game.map.shops.values()) {
@@ -211,9 +247,12 @@ public final class GameMap extends MapRenderer {
                         case ARMOR -> new Color(147, 197, 253);
                         default -> new Color(250, 204, 21);
                     };
-                    dot(canvas, px(s.x + 0.5), pz(s.z + 0.5), 2, col);
+                    dot(frame, px(s.x + 0.5), pz(s.z + 0.5), 2, col);
                 }
             }
+        }
+        if (frameReady != null) {
+            for (int i = 0; i < frameReady.length; i++) canvas.setPixel(i % 128, i / 128, frameReady[i]);
         }
         // Zeiger: Spieler (du = weiß, andere = blau, am Boden = rot) & Bosse
         MapCursorCollection cursors = new MapCursorCollection();

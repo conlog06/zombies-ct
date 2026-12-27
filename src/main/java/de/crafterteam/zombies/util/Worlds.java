@@ -57,6 +57,13 @@ public final class Worlds {
                 || new File(dimensionsDir(), key(name)).isDirectory();
     }
 
+    private static void deleteTree(java.nio.file.Path root) throws IOException {
+        if (!java.nio.file.Files.exists(root)) return;
+        try (var walk = java.nio.file.Files.walk(root)) {
+            for (java.nio.file.Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) java.nio.file.Files.delete(p);
+        }
+    }
+
     /**
      * Welt für eine weitere Partie kopieren (gleiche Map, eigene Welt). Die Quelle wird vorher gespeichert.
      * @return die geladene Kopie oder null
@@ -68,8 +75,10 @@ public final class Worlds {
         File dest = new File(src.getParentFile(), key(name));
         if (src.getParentFile().equals(Bukkit.getWorldContainer())) dest = new File(Bukkit.getWorldContainer(), name);
         if (!dest.isDirectory()) {
-            source.save();
-            java.nio.file.Path from = src.toPath(), to = dest.toPath();
+            source.save(true);   // wartet, bis alle Chunks auf der Platte sind
+            // erst in einen Zwischenordner – eine abgebrochene Kopie gilt sonst beim nächsten Start als fertig
+            java.nio.file.Path from = src.toPath(), to = dest.toPath().resolveSibling(dest.getName() + "_tmp");
+            deleteTree(to);
             try (var walk = java.nio.file.Files.walk(from)) {
                 for (java.nio.file.Path pth : (Iterable<java.nio.file.Path>) walk::iterator) {
                     String n = pth.getFileName().toString();
@@ -79,6 +88,7 @@ public final class Worlds {
                     else java.nio.file.Files.copy(pth, t, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 }
             }
+            java.nio.file.Files.move(to, dest.toPath());
         }
         return load(name);
     }

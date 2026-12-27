@@ -2,12 +2,10 @@ package de.crafterteam.zombies.stats;
 
 import de.crafterteam.zombies.ZombiesPlugin;
 import de.crafterteam.zombies.game.ZPlayer;
-import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.UUID;
 
 /** Dauerhafte Statistiken (plugins/Zombies/stats.yml) – zusätzlich gehen sie an das LobbySystem. */
@@ -95,13 +93,7 @@ public final class Stats {
         records().set(key + ".r0.time", value);
         records().set(key + ".r0.team", team);
         String data = records().saveToString();
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            try {
-                java.nio.file.Files.writeString(recordFile.toPath(), data);
-            } catch (IOException ex) {
-                plugin.getLogger().warning("records.yml: " + ex.getMessage());
-            }
-        });
+        de.crafterteam.zombies.util.Disk.save(plugin, recordFile, data);
     }
 
     /** @return true = neuer Rekord */
@@ -111,13 +103,7 @@ public final class Stats {
         records().set(map + ".r" + r + ".time", secs);
         records().set(map + ".r" + r + ".team", team);
         String data = records().saveToString();
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            try {
-                java.nio.file.Files.writeString(recordFile.toPath(), data);
-            } catch (IOException ex) {
-                plugin.getLogger().warning("records.yml: " + ex.getMessage());
-            }
-        });
+        de.crafterteam.zombies.util.Disk.save(plugin, recordFile, data);
         return true;
     }
 
@@ -232,20 +218,10 @@ public final class Stats {
 
     public void saveAsync() {
         String data = yaml.saveToString();
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            try {
-                java.nio.file.Files.writeString(file.toPath(), data);
-            } catch (IOException ex) {
-                plugin.getLogger().warning("stats.yml konnte nicht gespeichert werden: " + ex.getMessage());
-            }
-        });
+        de.crafterteam.zombies.util.Disk.save(plugin, file, data);
     }
 
     public void save() {
-        try {
-            yaml.save(file);
-        } catch (IOException ex) {
-            plugin.getLogger().warning("stats.yml konnte nicht gespeichert werden: " + ex.getMessage());
-        }
+        de.crafterteam.zombies.util.Disk.save(plugin, file, yaml.saveToString());
     }
 }

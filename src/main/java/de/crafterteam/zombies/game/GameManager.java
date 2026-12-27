@@ -200,7 +200,7 @@ public final class GameManager {
 
     public void changed() {
         // Die Lobby-Brücke liest den Zustand regelmäßig selbst. Hier: Tab/Sichtbarkeit pro Map aktualisieren.
-        org.bukkit.Bukkit.getScheduler().runTask(plugin, this::refreshVisibility);
+        if (plugin.isEnabled()) org.bukkit.Bukkit.getScheduler().runTask(plugin, this::refreshVisibility);
     }
 
     /** Gruppe eines Spielers: Partie-ID (Spieler oder Zuschauer), 0 = in keiner Partie. */

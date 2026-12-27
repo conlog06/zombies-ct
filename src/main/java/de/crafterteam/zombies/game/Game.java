@@ -200,7 +200,17 @@ public final class Game {
         } catch (RuntimeException e) {
             plugin.getLogger().warning("Karte für " + map.id + " nicht erstellt: " + e.getMessage());
         }
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 5L, 5L);
+        // Partien versetzt takten, damit nicht alle im selben Tick rechnen
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 5L + id % 5, 5L);
+    }
+
+    /** Alle n Ticks (Vielfaches von 5) – zählt die eigenen Durchläufe, unabhängig vom Server-Tick beim Start. */
+    private boolean every(int ticks) {
+        return tickCount % (ticks / 5) == 0;
+    }
+
+    public Scoreboard board() {
+        return board;
     }
 
     // ── Getter ───────────────────────────────────────────────────────
@@ -463,6 +473,9 @@ public final class Game {
         fires.clear();
         clearSecrets();
         themeVotes.clear();
+        repairProgress.clear();
+        pingCooldown.clear();
+        elevatorBusy.clear();
         for (LuckyRoll r : lucky.values()) if (r.display != null) r.display.remove();
         lucky.clear();
         if (atmosphere != null) atmosphere.reset();
@@ -678,6 +691,7 @@ public final class Game {
     public void leave(Player p, boolean silent) {
         ZPlayer z = players.remove(p.getUniqueId());
         if (z == null) return;
+        themeVotes.remove(p.getUniqueId());
         if (z.downedLabel != null) z.downedLabel.remove();
         removeCorpse(z);
         p.hideBossBar(bar);
@@ -907,8 +921,8 @@ public final class Game {
         applyThemeVotes();
         closestSave = null;
         bossKiller = null;
-        spawnSecrets();
         resetMap();
+        spawnSecrets();   // erst nach resetMap – das räumt alte Artefakte weg
         clearLeaderboard();
         Location spawn = map.spawn();
         int startGold = plugin.getConfig().getInt("game.start-gold", 0)
@@ -1020,6 +1034,7 @@ public final class Game {
     private org.bukkit.entity.ItemDisplay supplyBox;
     private TextDisplay supplyLabel;
     private Location supplyLoc;
+    private boolean supplyLanded;
 
     /** Zu Rundenbeginn: evtl. einen Abwurf einplanen. */
     private void planSupply() {
@@ -1040,10 +1055,11 @@ public final class Game {
         }
         if (supplyBox == null || !supplyBox.isValid()) return;
         if (now < supplyLand) {
-            if (now % 2 == 0) w.spawnParticle(Particle.CLOUD, supplyBox.getLocation().add(0, 0.6, 0), 2, 0.15, 0.1, 0.15, 0.01);
+            w.spawnParticle(Particle.CLOUD, supplyBox.getLocation().add(0, 0.6, 0), 2, 0.15, 0.1, 0.15, 0.01);
             return;
         }
-        if (now == supplyLand) {
+        if (!supplyLanded) {
+            supplyLanded = true;
             w.spawnParticle(Particle.EXPLOSION, supplyLoc, 2, 0.3, 0.1, 0.3);
             w.playSound(supplyLoc, Sound.BLOCK_ANVIL_LAND, 0.8f, 0.7f);
         }
@@ -1053,7 +1069,7 @@ public final class Game {
             clearSupply();
             return;
         }
-        if (now % 10 == 0)
+        if (every(10))
             for (double y = 0.8; y < 7; y += 0.8) w.spawnParticle(Particle.END_ROD, supplyLoc.clone().add(0, y, 0), 1, 0.05, 0.05, 0.05, 0);
         for (ZPlayer z : alivePlayers()) {
             Player p = z.player();
@@ -1099,6 +1115,7 @@ public final class Game {
             if (supplyBox != null && supplyBox.isValid()) supplyBox.teleport(supplyLoc);
         }, 2L);
         supplyLand = now + 42;
+        supplyLanded = false;
         supplyExpires = now + 20L * plugin.getConfig().getInt("supply-drops.seconds", 40);
         broadcast("<acc>📦 Versorgungsabwurf im Raum <txt>" + Msg.esc(roomName) + "</txt>! <mut>Holt ihn euch, bevor er verschwindet.");
         playSound(Sound.ITEM_ELYTRA_FLYING, 0.5f);
@@ -1359,6 +1376,9 @@ public final class Game {
                     removeCorpse(z);
                     p.setSpectatorTarget(null);
                     pose(p, false);
+                    jump(p, true);
+                    p.removePotionEffect(PotionEffectType.SLOWNESS);
+                    p.removePotionEffect(PotionEffectType.DARKNESS);
                     p.setGameMode(GameMode.ADVENTURE);
                     p.teleport(map.spawn());
                 }
@@ -1395,6 +1415,7 @@ public final class Game {
         survivedAll = false;
         weekly = false;
         theme = mapTheme;
+        difficulty = Difficulty.NORMAL;
         special = Special.NONE;
         lastSpecialRound = -99;
         bar.name(Component.empty());
@@ -1464,13 +1485,14 @@ public final class Game {
                 if (tickCount % 20 == 0) expireDisconnected();
                 if (nextRoundAt > 0 && now >= nextRoundAt) nextRound();
                 horde.tick(now);
+                if (state != State.RUNNING) break;
                 tickPlayers(now);
                 tickDrops(now);
                 tickSupply(now);
                 tickTraps(now);
                 tickFires(now);
                 tickSecrets(now);
-                if (now % 20 == 0) checkAfk(now);
+                if (every(20)) checkAfk(now);
                 tickLucky(now);
             }
             case ENDING -> {
@@ -1547,6 +1569,8 @@ public final class Game {
             // Schutzengel: sofort wieder auf die Beine
             z.totem = false;
             p.setHealth(Math.max(1, maxHealth(p) * 0.6));
+            p.setFireTicks(0);
+            p.setNoDamageTicks(40);   // 2 s Schutz, sonst fällt man direkt wieder
             p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 60, 0.4, 0.8, 0.4, 0.4);
             p.playSound(p.getLocation(), Sound.ITEM_TOTEM_USE, 0.8f, 1f);
             broadcast("<ok>👼 Der Schutzengel hat " + Msg.esc(z.name) + " gerettet!");
@@ -1588,6 +1612,7 @@ public final class Game {
             jump(p, true);
             pose(p, false);
             p.setHealth(Math.max(1, maxHealth(p) * 0.5));
+            p.setNoDamageTicks(40);
             Msg.send(p, "<ok>Du wurdest von " + Msg.esc(helper.name) + " belebt!");
         }
         broadcast("<ok>" + Msg.esc(helper.name) + " hat " + Msg.esc(z.name) + " belebt.");
@@ -2083,7 +2108,7 @@ public final class Game {
     }
 
     private void tickTraps(long now) {
-        if (traps.isEmpty() || now % 10 != 0) return;
+        if (traps.isEmpty() || !every(10)) return;
         World w = world();
         double radius = plugin.getConfig().getDouble("traps.radius", 5);
         for (var e : traps.entrySet()) {
@@ -2113,7 +2138,7 @@ public final class Game {
                 if (fire) le.setFireTicks(60);
                 else w.spawnParticle(Particle.ELECTRIC_SPARK, le.getLocation().add(0, 1, 0), 8, 0.2, 0.5, 0.2, 0.1);
             }
-            if (!fire && now % 20 == 0) w.playSound(c, Sound.BLOCK_BEACON_AMBIENT, 1.2f, 1.8f);
+            if (!fire && every(20)) w.playSound(c, Sound.BLOCK_BEACON_AMBIENT, 1.2f, 1.8f);
         }
     }
 
@@ -2462,7 +2487,7 @@ public final class Game {
                 if (lucky.isEmpty()) Bukkit.getScheduler().runTask(plugin, this::afterLucky);
             }
         }
-        if (now % 20 == 0 && luckyActive != null && luckyShops().size() > 1) {
+        if (every(20) && luckyActive != null && luckyShops().size() > 1) {
             ZMap.Shop s = map.shops.get(luckyActive);
             if (s != null) world().spawnParticle(Particle.END_ROD, luckyCenter(s).add(0, 1.0, 0), 2, 0.35, 0.25, 0.35, 0.01);
         }
@@ -2638,13 +2663,13 @@ public final class Game {
             if (boss != null) {
                 MobType t = horde.type(boss);
                 double max = boss.getAttribute(Attribute.MAX_HEALTH) == null ? 1 : boss.getAttribute(Attribute.MAX_HEALTH).getValue();
-                bar.name(Msg.mm("<blood><b>" + (t == null ? "Boss" : t.name) + "</b> <txt>" + (int) Math.ceil(boss.getHealth()) + "❤"));
+                bar.name(Msg.mm("<blood><b>" + (t == null ? "Boss" : t.name) + "</b> <txt>" + (int) Math.ceil(horde.shownHealth(boss)) + "❤"));
                 bar.progress((float) Math.max(0, Math.min(1, boss.getHealth() / max)));
                 bar.color(BossBar.Color.RED);
             } else {
                 int left = horde.remaining();
                 String extra = (instaKill() ? " <blood>☠ Sofort-Tod " + (instaKillUntil - now) / 20 + "s" : "")
-                        + (goldMultiplier() > 1 ? " <g>✦ 2× Gold " + (doubleGoldUntil - now) / 20 + "s" : "");
+                        + (now < doubleGoldUntil ? " <g>✦ 2× Gold " + (doubleGoldUntil - now) / 20 + "s" : "");
                 bar.name(Msg.mm(nextRoundAt > 0 ? "<ok>Nächste Runde in " + Math.max(0, (nextRoundAt - now) / 20) + "s" + extra
                         : "<blood><b>Runde " + round + "</b> <dim>· <txt>" + left + " <mut>Gegner übrig" + extra));
                 bar.progress(nextRoundAt > 0 || horde.total() == 0 ? 1f : (float) Math.max(0, Math.min(1, left / (double) horde.total())));
@@ -2818,11 +2843,14 @@ public final class Game {
         le.setNoDamageTicks(0);
         plugin.combat().gunDamage(true);
         try {
+            amount /= horde.tough(le);
             if (by != null && by.isOnline() && by.getWorld() == le.getWorld()) le.damage(amount, by);
             else le.damage(amount);
         } finally {
             plugin.combat().gunDamage(false);
         }
+        Horde.ZMob hm = horde.get(le);
+        if (hm != null && !le.isDead()) horde.updateName(hm);
     }
 
     private record FireZone(Location at, long until, UUID owner) {
@@ -2831,9 +2859,10 @@ public final class Game {
     private final List<FireZone> fires = new ArrayList<>();
 
     private void tickFires(long now) {
-        if (fires.isEmpty() || now % 10 != 0) return;
+        if (fires.isEmpty() || !every(10)) return;
         fires.removeIf(f -> now >= f.until);
-        for (FireZone f : fires) {
+        for (FireZone f : List.copyOf(fires)) {   // Kopie: ein Treffer kann die Partie beenden und die Liste leeren
+            if (state != State.RUNNING) return;
             World w = f.at.getWorld();
             w.spawnParticle(Particle.FLAME, f.at, 25, 1.6, 0.2, 1.6, 0.01);
             w.spawnParticle(Particle.LARGE_SMOKE, f.at, 4, 1.4, 0.3, 1.4, 0.01);
@@ -2861,12 +2890,21 @@ public final class Game {
             if (win.inside == null || win.room == null || win.room.equals(map.startRoom)) continue;
             spots.add(Loc.parse(w, win.inside));
         }
-        for (ZMap.Shop sh : map.shops.values()) if (sh.room != null && !sh.room.equals(map.startRoom)) spots.add(sh.loc(w).add(0.5, 0, 1.5));
+        for (ZMap.Shop sh : map.shops.values()) {
+            if (sh.room == null || sh.room.equals(map.startRoom)) continue;
+            Location f = floorNear(sh.loc(w));
+            if (f != null) spots.add(f);
+        }
         java.util.Collections.shuffle(spots);
-        for (int i = 0; i < Math.min(SECRETS, spots.size()); i++) {
-            Location l = spots.get(i).clone().add(ThreadLocalRandom.current().nextDouble(-1, 1), 0.15, ThreadLocalRandom.current().nextDouble(-1, 1));
-            Block b = l.getBlock();
-            if (b.getType().isSolid()) l = spots.get(i).clone().add(0, 0.15, 0);
+        List<Location> chosen = new ArrayList<>();
+        for (Location l : spots) {
+            if (chosen.size() >= SECRETS) break;
+            if (chosen.stream().allMatch(c -> c.distanceSquared(l) > 36)) chosen.add(l);
+        }
+        for (Location l : spots) if (chosen.size() < SECRETS && !chosen.contains(l)) chosen.add(l);
+        for (Location c : chosen) {
+            Location near = floorNear(c);
+            Location l = (near == null ? c.clone() : near).add(0, 0.15, 0);
             final Location at = l;
             secrets.add(w.spawn(at, org.bukkit.entity.ItemDisplay.class, d -> {
                 d.setItemStack(new ItemStack(Material.AMETHYST_CLUSTER));
@@ -2878,15 +2916,28 @@ public final class Game {
         }
     }
 
+    /** Freier, begehbarer Platz direkt neben einem Punkt – sonst wäre ein Artefakt in der Wand unerreichbar. */
+    private static Location floorNear(Location c) {
+        List<int[]> dirs = new ArrayList<>(List.of(new int[]{1, 0}, new int[]{-1, 0}, new int[]{0, 1}, new int[]{0, -1}));
+        java.util.Collections.shuffle(dirs);
+        for (int[] d : dirs)
+            for (int dy = 0; dy >= -2; dy--) {
+                Block b = c.getWorld().getBlockAt(c.getBlockX() + d[0], c.getBlockY() + dy, c.getBlockZ() + d[1]);
+                if (b.isPassable() && !b.isLiquid() && b.getRelative(0, 1, 0).isPassable() && b.getRelative(0, -1, 0).isSolid())
+                    return b.getLocation().add(0.5, 0, 0.5);
+            }
+        return null;
+    }
+
     private void tickSecrets(long now) {
-        if (secrets.isEmpty() || now % 5 != 0) return;
+        if (secrets.isEmpty()) return;
         for (var it = secrets.iterator(); it.hasNext(); ) {
             var d = it.next();
             if (!d.isValid()) {
                 it.remove();
                 continue;
             }
-            if (now % 60 == 0) d.getWorld().spawnParticle(Particle.WITCH, d.getLocation().add(0, 0.3, 0), 1, 0.1, 0.1, 0.1, 0);
+            if (every(60)) d.getWorld().spawnParticle(Particle.WITCH, d.getLocation().add(0, 0.3, 0), 1, 0.1, 0.1, 0.1, 0);
             for (ZPlayer z : alivePlayers()) {
                 Player p = z.player();
                 if (p == null || p.getWorld() != d.getWorld() || p.getLocation().distanceSquared(d.getLocation()) > 1.8) continue;
@@ -2905,7 +2956,15 @@ public final class Game {
         z.secret = true;
         for (ZPlayer o : players.values()) o.addGold(1000);
         Weapon wonder = Weapon.get("strahlenkanone");
-        if (wonder != null) giveWeapon(z, p, wonder, 0);
+        int own = wonder == null ? -1 : z.find(wonder);
+        if (own > 0) {
+            z.slots[own].refill();
+            renderInventory(z);
+        } else if (wonder != null && !giveWeapon(z, p, wonder, 0)) {
+            // Hände voll und Messer gehalten → erste Schusswaffe ersetzen, damit die Belohnung nicht verfällt
+            p.getInventory().setHeldItemSlot(1);
+            giveWeapon(z, p, wonder, 0);
+        }
         broadcast("<gradient:#B45CFF:#7CFF9B><b>🔮 GEHEIMNIS GELÜFTET!</b></gradient> <mut>+1.000 Gold für alle, "
                 + Msg.esc(p.getName()) + " erhält die Strahlenkanone!");
         playSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f);

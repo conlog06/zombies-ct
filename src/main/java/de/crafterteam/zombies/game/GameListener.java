@@ -96,6 +96,7 @@ public final class GameListener implements Listener {
         if (g.state() != Game.State.RUNNING) return;
         ZPlayer z = g.zp(p);
         if (z == null || !z.alive()) return;
+        g.active(z);
         // Aufzüge, Shops & Türen haben Vorrang
         if (e.getAction() == Action.RIGHT_CLICK_BLOCK && e.getClickedBlock() != null) {
             Object[] lift = g.elevatorAt(e.getClickedBlock());
@@ -113,7 +114,7 @@ public final class GameListener implements Listener {
         }
         if (tag != null && tag.startsWith("w")) {
             if (right) plugin.combat().shoot(g, z, p);
-            else if (left) plugin.combat().reload(z, p, p.getInventory().getHeldItemSlot());
+            else if (left && Bukkit.getCurrentTick() - z.lastDrop > 2) plugin.combat().reload(z, p, p.getInventory().getHeldItemSlot());
         }
     }
 
@@ -173,8 +174,11 @@ public final class GameListener implements Listener {
             if ("w0".equals(tag)) {
                 // Messer: normaler Nahkampf + Gold
                 WeaponSlot knife = z.slots[0];
-                double dmg = knife.weapon.damage(knife.level);
-                if (g.instaKill() && !m.type.boss) dmg = ((LivingEntity) victim).getHealth() + 50;
+                double health = ((LivingEntity) victim).getHealth();
+                double dmg = knife.weapon.damage(knife.level) * (g.weekly(Game.Weekly.GLASKANONE) ? 2 : 1);
+                z.damage += Math.min(dmg, health * m.tough);
+                dmg /= m.tough;
+                if (g.instaKill() && !m.type.boss) dmg = health + 50;
                 e.setDamage(dmg);
                 z.addGold((int) Math.round(knife.weapon.gold() * g.goldMultiplier()));
                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -213,6 +217,17 @@ public final class GameListener implements Listener {
         if (g.state() != Game.State.RUNNING || z == null || !z.alive()) {
             e.setCancelled(true);
             if (e.getCause() == EntityDamageEvent.DamageCause.VOID && g.map.spawn() != null) p.teleport(g.map.spawn());
+            return;
+        }
+        if (Game.GOD.contains(p.getUniqueId())) {
+            e.setCancelled(true);
+            return;
+        }
+        if (e.getCause() == EntityDamageEvent.DamageCause.VOID && g.map.spawn() != null) {
+            // aus der Map gefallen → zurück statt endlos weiterfallen
+            e.setCancelled(true);
+            p.setFallDistance(0);
+            p.teleport(g.map.spawn());
             return;
         }
         if (e.getCause() == EntityDamageEvent.DamageCause.FALL || e.getCause() == EntityDamageEvent.DamageCause.SUFFOCATION) {
@@ -278,7 +293,7 @@ public final class GameListener implements Listener {
             return;
         }
         ZPlayer z = g.zp(p);
-        if (z == null || !z.alive()) e.setCancelled(true);
+        if (z == null || !z.alive() || g.horde.lured(e.getEntity())) e.setCancelled(true);
     }
 
     @EventHandler
@@ -341,6 +356,7 @@ public final class GameListener implements Listener {
         e.setCancelled(true);
         // Q = Granate werfen
         ZPlayer z = g.zp(e.getPlayer());
+        if (z != null) z.lastDrop = Bukkit.getCurrentTick();   // Wegwerfen löst zusätzlich einen Linksklick aus (= Nachladen)
         if (z != null && g.state() == Game.State.RUNNING) Bukkit.getScheduler().runTask(plugin, () -> g.throwGrenade(z, e.getPlayer()));
     }
 

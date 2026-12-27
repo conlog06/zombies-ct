@@ -23,6 +23,9 @@ public final class StatsWeb {
     private final ZombiesPlugin plugin;
     private HttpServer server;
     private volatile String json = "{}";
+    private volatile long lastRequest;
+    private org.bukkit.scheduler.BukkitTask task;
+    private java.util.concurrent.ExecutorService pool;
 
     public StatsWeb(ZombiesPlugin plugin) {
         this.plugin = plugin;
@@ -35,15 +38,22 @@ public final class StatsWeb {
         int port = c.getInt("web.port", 8165);
         try {
             server = HttpServer.create(new InetSocketAddress(port), 0);
-            server.createContext("/api/stats", ex -> send(ex, "application/json; charset=utf-8", json));
+            server.createContext("/api/stats", ex -> {
+                lastRequest = System.currentTimeMillis();
+                send(ex, "application/json; charset=utf-8", json);
+            });
             server.createContext("/", ex -> send(ex, "text/html; charset=utf-8", page()));
-            server.setExecutor(Executors.newFixedThreadPool(2, r -> {
+            pool = Executors.newFixedThreadPool(2, r -> {
                 Thread t = new Thread(r, "Zombies-Web");
                 t.setDaemon(true);
                 return t;
-            }));
+            });
+            server.setExecutor(pool);
             server.start();
-            Bukkit.getScheduler().runTaskTimer(plugin, this::refresh, 20L, 20L * 30);
+            task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+                // nur einsammeln, wenn jemand die Seite offen hat (oder noch nie)
+                if (json.length() < 3 || System.currentTimeMillis() - lastRequest < 120_000L) refresh();
+            }, 40L, 20L * 30);
             plugin.getLogger().info("Zombies-Statistik-Webseite läuft auf Port " + port);
         } catch (IOException ex) {
             plugin.getLogger().warning("Statistik-Webseite konnte nicht starten (Port " + port + "): " + ex.getMessage());
@@ -51,8 +61,12 @@ public final class StatsWeb {
     }
 
     public void stop() {
+        if (task != null) task.cancel();
+        task = null;
         if (server != null) server.stop(0);
         server = null;
+        if (pool != null) pool.shutdownNow();
+        pool = null;
     }
 
     private static void send(HttpExchange ex, String type, String body) throws IOException {
@@ -103,11 +117,11 @@ public final class StatsWeb {
             b.append("{\"name\":\"").append(esc(g.map.display)).append("\",\"state\":\"").append(g.state()).append("\",\"players\":").append(g.playerCount())
                     .append(",\"round\":").append(g.round()).append(",\"records\":{");
             for (int r : new int[]{10, 20, 30}) {
-                long t = st.recordTime(g.map.id, r);
-                b.append("\"r").append(r).append("\":{\"time\":").append(t).append(",\"team\":\"").append(esc(t > 0 ? st.recordTeam(g.map.id, r) : "")).append("\"}")
+                long t = st.recordTime(g.map.recordId(), r);
+                b.append("\"r").append(r).append("\":{\"time\":").append(t).append(",\"team\":\"").append(esc(t > 0 ? st.recordTeam(g.map.recordId(), r) : "")).append("\"}")
                         .append(r < 30 ? "," : "");
             }
-            String wk = "weekly." + Game.Weekly.weekKey() + "." + g.map.id;
+            String wk = "weekly." + Game.Weekly.weekKey() + "." + g.map.recordId();
             b.append("},\"weekly\":{\"round\":").append(st.recordTime(wk, 0)).append(",\"team\":\"").append(esc(st.recordTeam(wk, 0))).append("\"}}");
         }
         b.append("],\"weekly\":{\"name\":\"").append(esc(Game.Weekly.current().display)).append("\",\"desc\":\"").append(esc(Game.Weekly.current().desc)).append("\"}}");

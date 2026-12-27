@@ -14,7 +14,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -240,13 +239,7 @@ public final class Cosmetics {
 
     private void save() {
         String data = yaml.saveToString();
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            try {
-                java.nio.file.Files.writeString(file.toPath(), data);
-            } catch (IOException ex) {
-                plugin.getLogger().warning("cosmetics.yml: " + ex.getMessage());
-            }
-        });
+        de.crafterteam.zombies.util.Disk.save(plugin, file, data);
     }
 
     // ── Effekte ──────────────────────────────────────────────────────

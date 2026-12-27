@@ -76,6 +76,15 @@ Server starten – er wird automatisch in `Sackgasse` umbenannt, konvertiert und
 - 30 Runden je Thema mit Bossen in Runde 10/20/30. `game.endless: true` = Endlos-Modus.
 - Schwierigkeit (Normal / Schwer / Hölle) wählt der erste Spieler in der Wartezeit.
 
+## Neu in 2.1.2 (Bugfixes & Performance)
+
+- Fallen, Molotow, AFK-Erkennung und die Säule des Versorgungsabwurfs funktionieren jetzt unabhängig vom Startzeitpunkt des Servers.
+- Geheimnis-Artefakte erscheinen wirklich (wurden beim Start sofort wieder entfernt) und liegen nie mehr in Wänden.
+- Gegner und Bosse mit über 1.024 Leben spawnen korrekt; Schaden und Anzeige rechnen den Rest mit.
+- Hängengebliebene Gegner kommen nach 15 s durch ein anderes Fenster neu, Power-ups von draußen landen drinnen.
+- Statistiken gehen beim Herunterfahren während einer laufenden Partie nicht mehr verloren.
+- Schneller: Karte, Schadenszahlen, Wegsuche, Namensschilder, Statistik-Webseite; mehrere Partien rechnen versetzt.
+
 ## Neu in 2.1
 
 - **Schutzengel** (Power-up ab Runde 4): Beim nächsten Fallen steht man sofort wieder auf.

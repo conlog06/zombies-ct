@@ -282,9 +282,12 @@ public final class Ranks implements Listener {
         tabSig.remove(id);
         cache.remove(id);
         applied.keySet().removeIf(k -> k.endsWith(id.toString()));
-        Scoreboard main = Bukkit.getScoreboardManager().getMainScoreboard();
-        Team t = main.getEntryTeam(e.getPlayer().getName());
-        if (t != null && t.getName().startsWith("z")) {
+        List<Scoreboard> all = new ArrayList<>();
+        all.add(Bukkit.getScoreboardManager().getMainScoreboard());
+        for (var g : plugin.games().all()) all.add(g.board());
+        for (Scoreboard sb : all) {
+            Team t = sb.getEntryTeam(e.getPlayer().getName());
+            if (t == null || !t.getName().startsWith("z")) continue;
             t.removeEntry(e.getPlayer().getName());
             if (t.getEntries().isEmpty()) t.unregister();
         }

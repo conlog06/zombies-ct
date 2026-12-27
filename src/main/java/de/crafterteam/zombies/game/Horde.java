@@ -64,6 +64,11 @@ public final class Horde {
         int breakProgress;
         long spawned, lastNear, nextPath, climbAt;
         boolean glowing, elite;
+        /** Minecraft erlaubt höchstens 1024 Leben – darüber hinaus zählt Schaden entsprechend weniger. */
+        double tough = 1;
+        int shownHp = -1;
+        Location lastPos;
+        long lastMoved;
         final Map<String, Long> next = new HashMap<>();
 
         ZMob(LivingEntity entity, MobType type) {
@@ -114,7 +119,7 @@ public final class Horde {
 
     public boolean isGlowingLast(LivingEntity e) {
         ZMob m = get(e);
-        return m != null && m.glowing;
+        return m != null && (m.glowing || m.elite);
     }
 
     public boolean attackingWindow(ZMap.Window w) {
@@ -173,7 +178,8 @@ public final class Horde {
 
     // Performance: Config-Werte pro Runde zwischenspeichern statt jeden Tick pro Gegner zu lesen
     private int cBreakTicks = 18, cStuck = 45, cGlowAt = 3, cMaxAlive = 24, cSpawnInterval = 12;
-    private double cSpawnRange = 40;
+    private double cSpawnRange = 40, cEliteChance = 0.03, cEliteHealth = 4;
+    private int cEliteFrom = 5, cEliteMax = 1;
     private final Map<String, Location> spawnCache = new HashMap<>();
 
     private void cacheConfig() {
@@ -184,6 +190,10 @@ public final class Horde {
         cMaxAlive = c.getInt("game.max-alive", 24);
         cSpawnInterval = c.getInt("game.spawn-interval", 12);
         cSpawnRange = c.getDouble("game.spawn-range", 40);
+        cEliteFrom = c.getInt("elite.from-round", 5);
+        cEliteMax = c.getInt("elite.max-per-round", 1);
+        cEliteChance = c.getDouble("elite.chance", 0.03);
+        cEliteHealth = c.getDouble("elite.health", 4);
         spawnCache.clear();
     }
 
@@ -206,7 +216,10 @@ public final class Horde {
         }
         spawnTick(now);
         List<ZPlayer> alive = game.alivePlayers();
-        for (ZMob m : new ArrayList<>(mobs.values())) ai(m, alive, now);
+        for (ZMob m : new ArrayList<>(mobs.values())) {
+            if (game.state() != Game.State.RUNNING) return;   // Partie kann mitten im Durchlauf enden
+            if (m.entity.isValid()) ai(m, alive, now);
+        }
         tickTrails(now, alive);
         // die letzten Gegner leuchten, damit man sie findet
         int glowAt = cGlowAt;
@@ -214,7 +227,7 @@ public final class Horde {
         if (glow && !mobs.isEmpty()) game.lastMobs();
         for (ZMob m : mobs.values()) if (m.glowing != glow) {
             m.glowing = glow;
-            m.entity.setGlowing(glow);
+            m.entity.setGlowing(glow || m.elite);
         }
         if (removed) checkCleared();
     }
@@ -292,7 +305,8 @@ public final class Horde {
     /** Zusätzlicher Gegner (Beschwörung, Teilung) – zählt zur Runde dazu. */
     public ZMob summon(String typeId, Location at) {
         MobType t = plugin.content().mob(typeId);
-        if (t == null) return null;
+        // Obergrenze, damit Beschwörer in langen Partien den Server nicht vollstellen
+        if (t == null || mobs.size() >= cMaxAlive * 2 + 12) return null;
         ZMob m = spawn(t, at);
         if (m != null) {
             m.entered = true;
@@ -316,7 +330,8 @@ public final class Horde {
             le.setRemoveWhenFarAway(false);
             le.setCanPickupItems(false);
             attr(le, Attribute.MAX_HEALTH, hp);
-            le.setHealth(hp);
+            AttributeInstance mh = le.getAttribute(Attribute.MAX_HEALTH);
+            le.setHealth(mh == null ? Math.min(hp, 20) : mh.getValue());
             attr(le, Attribute.ATTACK_DAMAGE, dmg);
             attr(le, Attribute.MOVEMENT_SPEED, t.has("stationary") ? 0 : t.speed * (game.special() == Game.Special.HETZJAGD && !t.boss ? 1.3 : 1.0)
                     * (game.weekly(Game.Weekly.HETZE) ? 1.35 : 1.0));
@@ -346,6 +361,8 @@ public final class Horde {
         ZMob m = new ZMob(le, t);
         m.spawned = m.lastNear = Bukkit.getCurrentTick();
         m.shield = t.has("pumpkin-shield");
+        AttributeInstance cap = le.getAttribute(Attribute.MAX_HEALTH);
+        if (cap != null) m.tough = Math.max(1, hp / cap.getValue());
         mobs.put(le.getUniqueId(), m);
         maybeElite(m);
         return m;
@@ -355,15 +372,17 @@ public final class Horde {
     private int elitesThisRound;
 
     private void maybeElite(ZMob m) {
-        if (m.type.boss || round < plugin.getConfig().getInt("elite.from-round", 5) || elitesThisRound >= plugin.getConfig().getInt("elite.max-per-round", 1)) return;
-        if (ThreadLocalRandom.current().nextDouble() >= plugin.getConfig().getDouble("elite.chance", 0.03)) return;
+        if (m.type.boss || round < cEliteFrom || elitesThisRound >= cEliteMax) return;
+        if (ThreadLocalRandom.current().nextDouble() >= cEliteChance) return;
         elitesThisRound++;
         m.elite = true;
         LivingEntity le = m.entity;
         AttributeInstance a = le.getAttribute(Attribute.MAX_HEALTH);
         if (a != null) {
-            a.setBaseValue(a.getBaseValue() * plugin.getConfig().getDouble("elite.health", 4));
+            double want = a.getValue() * m.tough * cEliteHealth;
+            a.setBaseValue(want);
             le.setHealth(a.getValue());
+            m.tough = Math.max(1, want / a.getValue());
         }
         AttributeInstance sc = le.getAttribute(Attribute.SCALE);
         if (sc != null) sc.setBaseValue(sc.getBaseValue() * 1.2);
@@ -382,6 +401,24 @@ public final class Horde {
     public void decoy(Location at, long until) {
         decoy = at;
         decoyUntil = until;
+    }
+
+    /** Läuft dieser Gegner gerade zum Köder? (dann keine Spieler als Ziel) */
+    public boolean lured(Entity e) {
+        if (decoy == null || Bukkit.getCurrentTick() >= decoyUntil) return false;
+        ZMob m = get(e);
+        return m != null && m.entered && !m.type.boss && e.getWorld() == decoy.getWorld() && e.getLocation().distanceSquared(decoy) < 22 * 22;
+    }
+
+    /** Leben für Anzeigen (inkl. Anteil über der Minecraft-Grenze). */
+    public double shownHealth(LivingEntity e) {
+        ZMob m = get(e);
+        return e.getHealth() * (m == null ? 1 : m.tough);
+    }
+
+    public double tough(Entity e) {
+        ZMob m = get(e);
+        return m == null ? 1 : m.tough;
     }
 
     private void equip(LivingEntity le, MobType t) {
@@ -426,8 +463,11 @@ public final class Horde {
     }
 
     public void updateName(ZMob m) {
+        int hp = (int) Math.ceil(Math.max(0, m.entity.getHealth()) * m.tough);
+        if (hp == m.shownHp) return;   // nur senden, wenn sich die Zahl ändert
+        m.shownHp = hp;
         AttributeInstance a = m.entity.getAttribute(Attribute.MAX_HEALTH);
-        var n = name(m.type, Math.max(0, m.entity.getHealth()), a == null ? 20 : a.getValue());
+        var n = name(m.type, hp, (a == null ? 20 : a.getValue()) * m.tough);
         m.entity.customName(m.elite ? Msg.mm("<gold><b>★ Elite</b> ").append(n) : n);
     }
 
@@ -447,13 +487,13 @@ public final class Horde {
                         game.breakWindow(m.window);
                     }
                     mob.lookAt(m.front);
-                } else if (now >= m.nextPath || !mob.getPathfinder().hasPath()) {
+                } else if (repath(m, mob, now)) {
                     m.nextPath = now + 20;
                     mob.getPathfinder().moveTo(m.front, 1.0);
                 }
             } else if (m.inside != null) {
-                if (now >= m.nextPath || !mob.getPathfinder().hasPath()) {
-                    m.nextPath = now + 15;
+                if (repath(m, mob, now)) {
+                    m.nextPath = now + 20;
                     mob.getPathfinder().moveTo(m.inside, 1.2);
                 }
                 if (e.getLocation().distanceSquared(m.inside) < 2.5) enter(m);
@@ -493,6 +533,7 @@ public final class Horde {
             Player tp = target.player();
             if (mob.getTarget() == null || !(mob.getTarget() instanceof Player cur) || !isAlive(cur)) mob.setTarget(tp);
             if (e.getLocation().distanceSquared(tp.getLocation()) < 50 * 50) m.lastNear = now;
+            unstick(m, e, tp, now);
         } else mob.setTarget(null);
         if (now - m.lastNear > 20L * 25) {
             // zu weit weg → an ein Fenster in Spielernähe zurücksetzen
@@ -501,6 +542,25 @@ public final class Horde {
             m.lastNear = now;
         }
         abilities(m, mob, alive, now);
+    }
+
+    /** Neuen Weg suchen? Ohne Weg etwas früher, aber nie jeden Durchlauf (Wegsuche ist teuer). */
+    private static boolean repath(ZMob m, Mob mob, long now) {
+        return now >= m.nextPath || now + 10 >= m.nextPath && !mob.getPathfinder().hasPath();
+    }
+
+    /** Hängt ein Gegner 15 s an derselben Stelle fest, ohne sein Ziel zu sehen, kommt er durch ein anderes Fenster neu. */
+    private void unstick(ZMob m, LivingEntity e, Player target, long now) {
+        Location l = e.getLocation();
+        if (m.lastPos == null || m.lastPos.getWorld() != l.getWorld() || m.lastPos.distanceSquared(l) > 2.25) {
+            m.lastPos = l;
+            m.lastMoved = now;
+            return;
+        }
+        if (now - m.lastMoved < 300 || m.type.has("stationary") || l.distanceSquared(target.getLocation()) < 16 || e.hasLineOfSight(target)) return;
+        ZMap.Window win = pickWindow();
+        if (win != null && win.inside != null) e.teleport(Loc.parse(game.world(), win.inside));
+        m.lastPos = null;
     }
 
     private void enter(ZMob m) {
@@ -586,7 +646,10 @@ public final class Horde {
                 case "summon" -> {
                     if (!ready(m, a.type(), a.num(0, 160), now)) break;
                     int n = Math.max(1, (int) Math.round(a.num(2, 2) * game.bossScale("summons")));
-                    for (int i = 0; i < n; i++) summon(a.str(1, "streuner"), safeNear(e.getLocation(), 2) == null ? e.getLocation() : safeNear(e.getLocation(), 2));
+                    for (int i = 0; i < n; i++) {
+                        Location at = safeNear(e.getLocation(), 2);
+                        summon(a.str(1, "streuner"), at == null ? e.getLocation() : at);
+                    }
                     w.playSound(e.getLocation(), Sound.ENTITY_EVOKER_PREPARE_SUMMON, 1f, 0.8f);
                 }
                 case "fireball" -> {
@@ -738,7 +801,7 @@ public final class Horde {
                         le.setNoDamageTicks(0);
                         plugin.combat().gunDamage(true);
                         try {
-                            le.damage(dmg * 0.4, p);
+                            le.damage(dmg * 0.4 / tough(le), p);
                         } finally {
                             plugin.combat().gunDamage(false);
                         }
@@ -777,10 +840,11 @@ public final class Horde {
         }
         e.setNoDamageTicks(0);
         if (game.weekly(Game.Weekly.GLASKANONE)) dmg *= 2;
-        z.damage += Math.min(dmg, e.getHealth());
+        z.damage += Math.min(dmg, e.getHealth() * m.tough);
+        double real = game.instaKill() && !m.type.boss ? dmg : dmg / m.tough;
         plugin.combat().gunDamage(true);
         try {
-            e.damage(dmg, p);
+            e.damage(real, p);
         } finally {
             plugin.combat().gunDamage(false);
         }
@@ -807,6 +871,17 @@ public final class Horde {
             }
         }
         return Math.max(1, g);
+    }
+
+    /** Nachkomme eines getöteten Gegners – war der noch draußen, muss auch der Nachkomme erst durchs Fenster. */
+    private void child(ZMob parent, String type, Location at) {
+        ZMob c = summon(type, at);
+        if (c == null || parent.entered || parent.window == null) return;
+        c.entered = false;
+        c.window = parent.window;
+        c.front = parent.front;
+        c.inside = parent.inside;
+        setFollow(c, 2);
     }
 
     /** Vom Listener bei EntityDeathEvent. @return true wenn es ein Gegner dieser Partie war */
@@ -849,13 +924,13 @@ public final class Horde {
             hurtAround(e, l, a.num(0, 3.5), a.num(1, 3));
         }
         if ((a = m.type.ability("split")) != null) {
-            for (int i = 0; i < (int) a.num(0, 3); i++) summon(a.str(1, "lavafunke"), l.clone().add(game.randomOffset(0.6)));
+            for (int i = 0; i < (int) a.num(0, 3); i++) child(m, a.str(1, "lavafunke"), l.clone().add(game.randomOffset(0.6)));
         }
-        if ((a = m.type.ability("spawn-on-death")) != null) summon(a.str(0, "endermilbe"), l);
+        if ((a = m.type.ability("spawn-on-death")) != null) child(m, a.str(0, "endermilbe"), l);
         if (m.type.boss) {
             game.broadcast("<acc><b>" + m.type.name + "</b> <ok>wurde besiegt!" + (killer != null ? " <mut>(" + Msg.esc(killer.getName()) + ")" : ""));
             game.playSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f);
-        } else game.maybeDrop(l);
+        } else game.maybeDrop(!m.entered && m.inside != null ? m.inside : l);   // draußen getötet → Power-up drinnen, sonst unerreichbar
         checkCleared();
         return true;
     }
@@ -909,6 +984,7 @@ public final class Horde {
         mobs.clear();
         queue.clear();
         trails.clear();
+        decoy = null;
         total = 0;
         // Reste (z. B. nach Absturz) in der Map-Welt entfernen
         World w = game.world();

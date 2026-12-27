@@ -160,7 +160,7 @@ public final class Progress {
     }
 
     public int tierXp() {
-        return plugin.getConfig().getInt("season.xp-per-tier", 400);
+        return Math.max(1, plugin.getConfig().getInt("season.xp-per-tier", 400));
     }
 
     public int maxTier() {

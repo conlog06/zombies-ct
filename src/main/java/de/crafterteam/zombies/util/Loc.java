@@ -11,6 +11,8 @@ import java.util.Locale;
 /** Positionen als Text ("x,y,z[,yaw,pitch]") – Welt kommt von der Map. */
 public final class Loc {
 
+    private static final java.util.Map<String, double[]> PARSED = new java.util.concurrent.ConcurrentHashMap<>();
+
     private Loc() {
     }
 
@@ -28,13 +30,15 @@ public final class Loc {
 
     public static Location parse(World w, String s) {
         if (s == null || s.isBlank()) return null;
-        String[] p = s.split(",");
-        Location l = new Location(w, d(p[0]), d(p[1]), d(p[2]));
-        if (p.length >= 5) {
-            l.setYaw((float) d(p[3]));
-            l.setPitch((float) d(p[4]));
+        // Map-Positionen werden mehrmals pro Sekunde gebraucht → Zahlen nur einmal aus dem Text lesen
+        double[] v = PARSED.get(s);
+        if (v == null) {
+            String[] p = s.split(",");
+            v = p.length >= 5 ? new double[]{d(p[0]), d(p[1]), d(p[2]), d(p[3]), d(p[4])} : new double[]{d(p[0]), d(p[1]), d(p[2]), 0, 0};
+            if (PARSED.size() > 5000) PARSED.clear();
+            PARSED.put(s, v);
         }
-        return l;
+        return new Location(w, v[0], v[1], v[2], (float) v[3], (float) v[4]);
     }
 
     public static Vector parseVec(String s) {
